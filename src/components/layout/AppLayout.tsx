@@ -38,7 +38,7 @@ export function AppLayout() {
   const partnerName = partner?.display_name ?? null;
 
   return (
-    <div className="min-h-screen bg-cream text-ink flex flex-col md:flex-row">
+    <div className="min-h-screen bg-cream text-ink flex flex-col md:flex-row overflow-x-clip">
       {/* Desktop Compact Left Sidebar */}
       <aside className="hidden md:flex md:flex-col md:w-60 lg:w-64 shrink-0 bg-surface border-r border-border-soft sticky top-0 h-screen px-4 py-5 justify-between">
         <div className="space-y-6">

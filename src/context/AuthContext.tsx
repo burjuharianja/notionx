@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('id', user.id)
         .maybeSingle();
 
-      if (profileErr) {
+      if (profileErr && import.meta.env.DEV) {
         console.error('Failed to load profile:', profileErr.message);
       }
 
@@ -99,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('user_id', user.id)
         .maybeSingle();
 
-      if (memberErr) {
+      if (memberErr && import.meta.env.DEV) {
         console.error('Failed to load workspace membership:', memberErr.message);
       }
 
@@ -117,7 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('id', membership.workspace_id)
         .maybeSingle();
 
-      if (wsErr) {
+      if (wsErr && import.meta.env.DEV) {
         console.error('Failed to load workspace:', wsErr.message);
       }
 
@@ -258,7 +258,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (error) {
-        return { workspace: null, error: error.message };
+        const msg = error.message || '';
+        if (msg.toLowerCase().includes('maximum of 2 members')) {
+          return {
+            workspace: null,
+            error:
+              'This workspace is already full (maximum 2 members per couple workspace).',
+          };
+        }
+        if (msg.toLowerCase().includes('invite code not found')) {
+          return {
+            workspace: null,
+            error:
+              'Invite code not found. Please double-check the code with your partner.',
+          };
+        }
+        if (msg.toLowerCase().includes('already belong')) {
+          return {
+            workspace: null,
+            error: 'Your account already belongs to a workspace.',
+          };
+        }
+        return { workspace: null, error: msg };
       }
 
       const created = data as Workspace;
@@ -284,7 +305,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
 
       if (error) {
-        return { workspace: null, error: error.message };
+        const msg = error.message || '';
+        if (msg.toLowerCase().includes('maximum of 2 members')) {
+          return {
+            workspace: null,
+            error:
+              'This workspace is already full (maximum 2 members per couple workspace).',
+          };
+        }
+        if (msg.toLowerCase().includes('invite code not found')) {
+          return {
+            workspace: null,
+            error:
+              'Invite code not found. Please double-check the code with your partner.',
+          };
+        }
+        if (msg.toLowerCase().includes('already belong')) {
+          return {
+            workspace: null,
+            error: 'Your account already belongs to a workspace.',
+          };
+        }
+        return { workspace: null, error: msg };
       }
 
       const joined = data as Workspace;

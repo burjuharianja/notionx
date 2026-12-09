@@ -184,7 +184,7 @@ export function TasksPage() {
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center">
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2">
             <select
               aria-label="Filter by status"
               value={statusFilter}
@@ -361,14 +361,14 @@ export function TasksPage() {
           })}
         </div>
       ) : (
-        /* KANBAN VIEW */
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+        /* KANBAN VIEW — smooth horizontal snap scroll on mobile, 3-column grid on md+ */
+        <div className="flex overflow-x-auto snap-x snap-mandatory gap-3.5 pb-2 -mx-4 px-4 md:mx-0 md:px-0 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible items-start">
           {STATUS_COLUMNS.map((col) => {
             const colTasks = filteredTasks.filter((t) => t.status === col.id);
             return (
               <div
                 key={col.id}
-                className="rounded-2xl bg-surface-warm/60 border border-border-soft p-3.5 space-y-3"
+                className="w-[84vw] max-w-[320px] shrink-0 snap-center md:w-auto md:max-w-none rounded-2xl bg-surface-warm/60 border border-border-soft p-3.5 space-y-3"
               >
                 <div className="flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">

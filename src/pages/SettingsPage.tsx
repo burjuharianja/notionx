@@ -225,7 +225,7 @@ export function SettingsPage() {
                 {memberCount} / 2 partners
               </span>
             </div>
-            <div className="flex items-center justify-between py-2 gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 gap-2.5">
               <div>
                 <p className="text-ink-muted">Invite Code</p>
                 <p className="text-[11px] text-ink-subtle">

@@ -42,10 +42,10 @@ export function Modal({
       aria-labelledby="modal-title"
     >
       <div
-        className={`w-full ${maxWidthClass} bg-surface rounded-t-3xl sm:rounded-2xl border border-border-soft shadow-[var(--shadow-modal)] max-h-[90vh] flex flex-col overflow-hidden`}
+        className={`w-full ${maxWidthClass} bg-surface rounded-t-3xl sm:rounded-2xl border border-border-soft shadow-[var(--shadow-modal)] max-h-[88dvh] flex flex-col overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-3 border-b border-border-soft/70">
+        <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-3 border-b border-border-soft/70 shrink-0">
           <div>
             <h2
               id="modal-title"
@@ -66,7 +66,9 @@ export function Modal({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-5 overflow-y-auto">{children}</div>
+        <div className="p-5 pb-safe sm:pb-5 overflow-y-auto overscroll-contain">
+          {children}
+        </div>
       </div>
     </div>
   );
