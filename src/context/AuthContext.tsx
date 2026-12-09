@@ -1,0 +1,378 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { Session, User } from '@supabase/supabase-js';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import type { Workspace } from '../types';
+
+export interface AuthProfile {
+  id: string;
+  display_name: string;
+  avatar_url: string | null;
+  created_at: string;
+}
+
+interface AuthContextValue {
+  isConfigured: boolean;
+  session: Session | null;
+  user: User | null;
+  profile: AuthProfile | null;
+  workspace: Workspace | null;
+  partnerProfile: AuthProfile | null;
+  memberCount: number;
+  loading: boolean;
+  workspaceLoading: boolean;
+  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
+  signUp: (
+    email: string,
+    password: string,
+    displayName: string
+  ) => Promise<{ error: string | null; needsEmailConfirmation: boolean }>;
+  signOut: () => Promise<void>;
+  createWorkspace: (
+    name: string
+  ) => Promise<{ workspace: Workspace | null; error: string | null }>;
+  joinWorkspace: (
+    inviteCode: string
+  ) => Promise<{ workspace: Workspace | null; error: string | null }>;
+  updateProfileName: (displayName: string) => Promise<{ error: string | null }>;
+  refreshWorkspace: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<AuthProfile | null>(null);
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [partnerProfile, setPartnerProfile] = useState<AuthProfile | null>(null);
+  const [memberCount, setMemberCount] = useState<number>(0);
+  const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [workspaceLoading, setWorkspaceLoading] = useState<boolean>(false);
+
+  const loadUserWorkspaceData = useCallback(async (user: User) => {
+    if (!supabase) return;
+    setWorkspaceLoading(true);
+
+    try {
+      // 1. Load or bootstrap profile
+      const { data: existingProfile, error: profileErr } = await supabase
+        .from('profiles')
+        .select('id, display_name, avatar_url, created_at')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (profileErr) {
+        console.error('Failed to load profile:', profileErr.message);
+      }
+
+      if (existingProfile) {
+        setProfile(existingProfile);
+      } else {
+        const fallbackName =
+          (typeof user.user_metadata?.display_name === 'string' &&
+            user.user_metadata.display_name.trim()) ||
+          user.email?.split('@')[0] ||
+          'Partner';
+
+        const { data: createdProfile } = await supabase
+          .from('profiles')
+          .upsert({ id: user.id, display_name: fallbackName })
+          .select('id, display_name, avatar_url, created_at')
+          .single();
+
+        if (createdProfile) {
+          setProfile(createdProfile);
+        }
+      }
+
+      // 2. Check workspace membership
+      const { data: membership, error: memberErr } = await supabase
+        .from('workspace_members')
+        .select('workspace_id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (memberErr) {
+        console.error('Failed to load workspace membership:', memberErr.message);
+      }
+
+      if (!membership?.workspace_id) {
+        setWorkspace(null);
+        setPartnerProfile(null);
+        setMemberCount(0);
+        return;
+      }
+
+      // 3. Load workspace details
+      const { data: wsData, error: wsErr } = await supabase
+        .from('workspaces')
+        .select('id, name, invite_code, created_at')
+        .eq('id', membership.workspace_id)
+        .maybeSingle();
+
+      if (wsErr) {
+        console.error('Failed to load workspace:', wsErr.message);
+      }
+
+      setWorkspace(wsData ?? null);
+
+      // 4. Load workspace members & partner profile
+      const { data: membersData } = await supabase
+        .from('workspace_members')
+        .select('user_id')
+        .eq('workspace_id', membership.workspace_id);
+
+      const memberIds = (membersData ?? []).map((m) => m.user_id);
+      setMemberCount(memberIds.length);
+
+      const partnerId = memberIds.find((id) => id !== user.id);
+      if (partnerId) {
+        const { data: partnerData } = await supabase
+          .from('profiles')
+          .select('id, display_name, avatar_url, created_at')
+          .eq('id', partnerId)
+          .maybeSingle();
+
+        setPartnerProfile(partnerData ?? null);
+      } else {
+        setPartnerProfile(null);
+      }
+    } finally {
+      setWorkspaceLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) {
+      setLoading(false);
+      return;
+    }
+
+    let isMounted = true;
+
+    const init = async () => {
+      const { data } = await client.auth.getSession();
+      if (!isMounted) return;
+      const currentSession = data.session ?? null;
+      setSession(currentSession);
+      if (currentSession?.user) {
+        await loadUserWorkspaceData(currentSession.user);
+      }
+      if (isMounted) setLoading(false);
+    };
+
+    init();
+
+    const { data: listener } = client.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        setSession(nextSession);
+        if (nextSession?.user) {
+          void loadUserWorkspaceData(nextSession.user);
+        } else {
+          setProfile(null);
+          setWorkspace(null);
+          setPartnerProfile(null);
+          setMemberCount(0);
+        }
+      }
+    );
+
+    return () => {
+      isMounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [loadUserWorkspaceData]);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    if (!supabase) {
+      return {
+        error:
+          'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.',
+      };
+    }
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+
+    return { error: error ? error.message : null };
+  }, []);
+
+  const signUp = useCallback(
+    async (email: string, password: string, displayName: string) => {
+      if (!supabase) {
+        return {
+          error:
+            'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.',
+          needsEmailConfirmation: false,
+        };
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            display_name: displayName.trim(),
+          },
+        },
+      });
+
+      if (error) {
+        return { error: error.message, needsEmailConfirmation: false };
+      }
+
+      const needsEmailConfirmation = Boolean(data.user && !data.session);
+      return { error: null, needsEmailConfirmation };
+    },
+    []
+  );
+
+  const signOut = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setSession(null);
+    setProfile(null);
+    setWorkspace(null);
+    setPartnerProfile(null);
+    setMemberCount(0);
+  }, []);
+
+  const createWorkspace = useCallback(
+    async (name: string) => {
+      if (!supabase || !session?.user) {
+        return { workspace: null, error: 'You must be signed in first.' };
+      }
+
+      const { data, error } = await supabase.rpc('create_workspace', {
+        p_name: name.trim(),
+      });
+
+      if (error) {
+        return { workspace: null, error: error.message };
+      }
+
+      const created = data as Workspace;
+      setWorkspace(created);
+      setMemberCount(1);
+      setPartnerProfile(null);
+      return { workspace: created, error: null };
+    },
+    [session?.user]
+  );
+
+  const joinWorkspace = useCallback(
+    async (inviteCode: string) => {
+      if (!supabase || !session?.user) {
+        return { workspace: null, error: 'You must be signed in first.' };
+      }
+
+      const { data, error } = await supabase.rpc(
+        'join_workspace_by_invite_code',
+        {
+          p_invite_code: inviteCode.trim(),
+        }
+      );
+
+      if (error) {
+        return { workspace: null, error: error.message };
+      }
+
+      const joined = data as Workspace;
+      await loadUserWorkspaceData(session.user);
+      return { workspace: joined, error: null };
+    },
+    [session?.user, loadUserWorkspaceData]
+  );
+
+  const updateProfileName = useCallback(
+    async (displayName: string) => {
+      if (!supabase || !session?.user) {
+        return { error: 'You must be signed in.' };
+      }
+      const trimmed = displayName.trim();
+      if (!trimmed) {
+        return { error: 'Display name cannot be empty.' };
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .update({ display_name: trimmed })
+        .eq('id', session.user.id)
+        .select('id, display_name, avatar_url, created_at')
+        .single();
+
+      if (error) {
+        return { error: error.message };
+      }
+
+      if (data) {
+        setProfile(data);
+      }
+      return { error: null };
+    },
+    [session?.user]
+  );
+
+  const refreshWorkspace = useCallback(async () => {
+    if (session?.user) {
+      await loadUserWorkspaceData(session.user);
+    }
+  }, [session?.user, loadUserWorkspaceData]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      isConfigured: isSupabaseConfigured,
+      session,
+      user: session?.user ?? null,
+      profile,
+      workspace,
+      partnerProfile,
+      memberCount,
+      loading,
+      workspaceLoading,
+      signIn,
+      signUp,
+      signOut,
+      createWorkspace,
+      joinWorkspace,
+      updateProfileName,
+      refreshWorkspace,
+    }),
+    [
+      session,
+      profile,
+      workspace,
+      partnerProfile,
+      memberCount,
+      loading,
+      workspaceLoading,
+      signIn,
+      signUp,
+      signOut,
+      createWorkspace,
+      joinWorkspace,
+      updateProfileName,
+      refreshWorkspace,
+    ]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used within AuthProvider');
+  }
+  return ctx;
+}

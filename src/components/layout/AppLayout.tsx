@@ -8,6 +8,7 @@ import {
   Plus,
   Heart,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
@@ -24,46 +25,26 @@ const NAV_ITEMS = [
 
 export function AppLayout() {
   const {
-    workspace,
-    currentUser,
-    partner,
-    isSignedOut,
-    signInMock,
+    workspace: authWorkspace,
+    profile: authProfile,
+    partnerProfile,
+    user,
+  } = useAuth();
+  const {
+    workspace: mockWorkspace,
+    currentUser: mockUser,
     quickAddOpen,
     setQuickAddOpen,
     toasts,
     dismissToast,
   } = useWorkspace();
 
-  if (isSignedOut) {
-    return (
-      <div className="min-h-screen bg-cream flex items-center justify-center p-6">
-        <div className="w-full max-w-sm bg-surface rounded-3xl border border-border-soft shadow-[var(--shadow-card)] p-8 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-blush-soft text-blush flex items-center justify-center mx-auto mb-4">
-            <Heart className="w-5 h-5 fill-blush/20" />
-          </div>
-          <h1 className="font-display text-2xl font-medium text-ink">
-            Little Space ♡
-          </h1>
-          <p className="text-sm text-ink-muted mt-1.5">
-            A little space for the two of us
-          </p>
-          <p className="text-xs text-ink-subtle mt-5 leading-relaxed">
-            You&apos;ve signed out of the Phase 1 preview. Authentication with
-            Supabase will be connected in Phase 2.
-          </p>
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full mt-6"
-            onClick={signInMock}
-          >
-            Enter Little Space as {currentUser.display_name}
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  const workspaceName = authWorkspace?.name ?? mockWorkspace.name;
+  const myName =
+    authProfile?.display_name ??
+    user?.email?.split('@')[0] ??
+    mockUser.display_name;
+  const partnerName = partnerProfile?.display_name ?? null;
 
   return (
     <div className="min-h-screen bg-cream text-ink flex flex-col md:flex-row">
@@ -78,7 +59,7 @@ export function AppLayout() {
               </div>
               <div className="min-w-0">
                 <p className="font-display text-base font-semibold text-ink leading-tight truncate">
-                  {workspace.name} ♡
+                  {workspaceName} ♡
                 </p>
                 <p className="text-[11px] text-ink-subtle truncate">
                   A little space for two
@@ -127,15 +108,19 @@ export function AppLayout() {
           <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-2xl bg-cream border border-border-soft/80">
             <div className="flex items-center gap-2 min-w-0">
               <div className="flex -space-x-2">
-                <Avatar name={currentUser.display_name} tone={currentUser.tone} size="sm" />
-                <Avatar name={partner.display_name} tone={partner.tone} size="sm" />
+                <Avatar name={myName} tone="blush" size="sm" />
+                {partnerName && (
+                  <Avatar name={partnerName} tone="lavender" size="sm" />
+                )}
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-medium text-ink truncate">
-                  {currentUser.display_name} &amp; {partner.display_name}
+                  {partnerName ? `${myName} & ${partnerName}` : myName}
                 </p>
                 <p className="text-[11px] text-ink-subtle truncate">
-                  Signed in as {currentUser.display_name}
+                  {partnerName
+                    ? `Signed in as ${myName}`
+                    : 'Waiting for partner...'}
                 </p>
               </div>
             </div>
@@ -149,8 +134,8 @@ export function AppLayout() {
           <div className="w-8 h-8 rounded-xl bg-blush-soft border border-blush-border flex items-center justify-center text-blush">
             <Heart className="w-3.5 h-3.5 fill-blush/25" />
           </div>
-          <span className="font-display text-base font-semibold text-ink">
-            {workspace.name} ♡
+          <span className="font-display text-base font-semibold text-ink truncate max-w-[160px]">
+            {workspaceName} ♡
           </span>
         </div>
 
@@ -164,11 +149,7 @@ export function AppLayout() {
             <Plus className="w-3.5 h-3.5" />
             Task
           </button>
-          <Avatar
-            name={currentUser.display_name}
-            tone={currentUser.tone}
-            size="sm"
-          />
+          <Avatar name={myName} tone="blush" size="sm" />
         </div>
       </header>
 
