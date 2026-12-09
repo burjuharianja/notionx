@@ -3,8 +3,8 @@ export type PartnerTone = 'blush' | 'lavender';
 export interface Profile {
   id: string;
   display_name: string;
-  email: string;
-  avatar_url?: string;
+  email?: string;
+  avatar_url?: string | null;
   tone: PartnerTone;
   created_at: string;
 }
@@ -27,7 +27,7 @@ export interface Task {
   status: TaskStatus;
   priority: TaskPriority;
   due_date: string | null; // YYYY-MM-DD
-  assigned_to: string; // Profile id
+  assigned_to: string | null; // Profile id or null (unassigned)
   created_by: string; // Profile id
   created_at: string;
   updated_at: string;
@@ -55,7 +55,7 @@ export interface BucketListItem {
   workspace_id: string;
   title: string;
   description: string;
-  category: BucketCategory | '';
+  category: BucketCategory | '' | string;
   is_completed: boolean;
   created_by: string; // Profile id
   completed_at: string | null;

@@ -519,3 +519,38 @@ create policy "bucket_list_delete_member"
   for delete
   to authenticated
   using (public.is_workspace_member(workspace_id));
+
+-- -----------------------------------------------------------------------------
+-- 7. REALTIME REPLICATION (Optional — enables instant partner sync)
+-- -----------------------------------------------------------------------------
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'tasks'
+  ) then
+    alter publication supabase_realtime add table public.tasks;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notes'
+  ) then
+    alter publication supabase_realtime add table public.notes;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'bucket_list'
+  ) then
+    alter publication supabase_realtime add table public.bucket_list;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'workspace_members'
+  ) then
+    alter publication supabase_realtime add table public.workspace_members;
+  end if;
+end;
+$$;

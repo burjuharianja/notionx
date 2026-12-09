@@ -8,7 +8,6 @@ import {
   Plus,
   Heart,
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
@@ -25,26 +24,18 @@ const NAV_ITEMS = [
 
 export function AppLayout() {
   const {
-    workspace: authWorkspace,
-    profile: authProfile,
-    partnerProfile,
-    user,
-  } = useAuth();
-  const {
-    workspace: mockWorkspace,
-    currentUser: mockUser,
+    workspace,
+    currentUser,
+    partner,
     quickAddOpen,
     setQuickAddOpen,
     toasts,
     dismissToast,
   } = useWorkspace();
 
-  const workspaceName = authWorkspace?.name ?? mockWorkspace.name;
-  const myName =
-    authProfile?.display_name ??
-    user?.email?.split('@')[0] ??
-    mockUser.display_name;
-  const partnerName = partnerProfile?.display_name ?? null;
+  const workspaceName = workspace?.name ?? 'Little Space';
+  const myName = currentUser?.display_name ?? 'You';
+  const partnerName = partner?.display_name ?? null;
 
   return (
     <div className="min-h-screen bg-cream text-ink flex flex-col md:flex-row">

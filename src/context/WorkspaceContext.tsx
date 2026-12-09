@@ -2,18 +2,13 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
-import {
-  MOCK_ACTIVITIES,
-  MOCK_BUCKET_LIST,
-  MOCK_NOTES,
-  MOCK_PROFILES,
-  MOCK_TASKS,
-  MOCK_WORKSPACE,
-} from '../data/mockData';
+import { supabase } from '../lib/supabase';
+import { useAuth } from './AuthContext';
 import type {
   ActivityItem,
   BucketCategory,
@@ -33,7 +28,7 @@ export interface TaskInput {
   status: TaskStatus;
   priority: TaskPriority;
   due_date: string | null;
-  assigned_to: string;
+  assigned_to: string | null;
 }
 
 export interface NoteInput {
@@ -44,76 +39,109 @@ export interface NoteInput {
 export interface BucketInput {
   title: string;
   description: string;
-  category: BucketCategory | '';
+  category: BucketCategory | '' | string;
 }
 
 interface WorkspaceContextValue {
-  workspace: Workspace;
+  workspace: Workspace | null;
   profiles: Profile[];
-  currentUser: Profile;
-  partner: Profile;
-  isSignedOut: boolean;
+  currentUser: Profile | null;
+  partner: Profile | null;
   tasks: Task[];
   notes: Note[];
   bucketList: BucketListItem[];
   activities: ActivityItem[];
+  loadingData: boolean;
+  dataError: string | null;
   toasts: ToastItem[];
   quickAddOpen: boolean;
   setQuickAddOpen: (open: boolean) => void;
-  getProfileById: (id: string) => Profile | undefined;
+  getProfileById: (id: string | null | undefined) => Profile | undefined;
   showToast: (message: string, type?: 'success' | 'error') => void;
   dismissToast: (id: string) => void;
+  refreshData: () => Promise<void>;
   // Task CRUD
-  addTask: (input: TaskInput) => void;
-  updateTask: (id: string, input: Partial<TaskInput>) => void;
-  toggleTaskDone: (id: string) => void;
-  deleteTask: (id: string) => void;
+  addTask: (input: TaskInput) => Promise<boolean>;
+  updateTask: (id: string, input: Partial<TaskInput>) => Promise<boolean>;
+  toggleTaskDone: (id: string) => Promise<boolean>;
+  deleteTask: (id: string) => Promise<boolean>;
   // Note CRUD
-  addNote: (input: NoteInput) => void;
-  updateNote: (id: string, input: NoteInput) => void;
-  deleteNote: (id: string) => void;
+  addNote: (input: NoteInput) => Promise<boolean>;
+  updateNote: (id: string, input: NoteInput) => Promise<boolean>;
+  deleteNote: (id: string) => Promise<boolean>;
   // Bucket List CRUD
-  addBucketItem: (input: BucketInput) => void;
-  updateBucketItem: (id: string, input: BucketInput) => void;
-  toggleBucketItem: (id: string) => void;
-  deleteBucketItem: (id: string) => void;
-  // Profile / session (mock for Phase 1)
-  updateDisplayName: (name: string) => void;
-  switchActivePartner: () => void;
-  signOutMock: () => void;
-  signInMock: () => void;
+  addBucketItem: (input: BucketInput) => Promise<boolean>;
+  updateBucketItem: (id: string, input: BucketInput) => Promise<boolean>;
+  toggleBucketItem: (id: string) => Promise<boolean>;
+  deleteBucketItem: (id: string) => Promise<boolean>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
-const makeId = (prefix: string) =>
-  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const makeToastId = () =>
+  `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
+  const exists = list.some((x) => x.id === item.id);
+  if (exists) {
+    return list.map((x) => (x.id === item.id ? item : x));
+  }
+  return [item, ...list];
+}
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [workspace] = useState<Workspace>(MOCK_WORKSPACE);
-  const [profiles, setProfiles] = useState<Profile[]>(MOCK_PROFILES);
-  const [currentUserId, setCurrentUserId] = useState<string>(MOCK_PROFILES[0].id);
-  const [isSignedOut, setIsSignedOut] = useState(false);
+  const {
+    user,
+    profile: authProfile,
+    partnerProfile,
+    workspace,
+    refreshWorkspace,
+  } = useAuth();
 
-  const [tasks, setTasks] = useState<Task[]>(MOCK_TASKS);
-  const [notes, setNotes] = useState<Note[]>(MOCK_NOTES);
-  const [bucketList, setBucketList] = useState<BucketListItem[]>(MOCK_BUCKET_LIST);
-  const [activities, setActivities] = useState<ActivityItem[]>(MOCK_ACTIVITIES);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [bucketList, setBucketList] = useState<BucketListItem[]>([]);
+  const [loadingData, setLoadingData] = useState<boolean>(false);
+  const [dataError, setDataError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
 
-  const currentUser = useMemo(
-    () => profiles.find((p) => p.id === currentUserId) ?? profiles[0],
-    [profiles, currentUserId]
-  );
+  const currentUser = useMemo<Profile | null>(() => {
+    if (!user) return null;
+    return {
+      id: user.id,
+      display_name:
+        authProfile?.display_name ?? user.email?.split('@')[0] ?? 'You',
+      email: user.email,
+      avatar_url: authProfile?.avatar_url ?? null,
+      tone: 'blush',
+      created_at: authProfile?.created_at ?? user.created_at,
+    };
+  }, [user, authProfile]);
 
-  const partner = useMemo(
-    () => profiles.find((p) => p.id !== currentUser.id) ?? profiles[1],
-    [profiles, currentUser.id]
-  );
+  const partner = useMemo<Profile | null>(() => {
+    if (!partnerProfile) return null;
+    return {
+      id: partnerProfile.id,
+      display_name: partnerProfile.display_name,
+      avatar_url: partnerProfile.avatar_url,
+      tone: 'lavender',
+      created_at: partnerProfile.created_at,
+    };
+  }, [partnerProfile]);
+
+  const profiles = useMemo<Profile[]>(() => {
+    const list: Profile[] = [];
+    if (currentUser) list.push(currentUser);
+    if (partner) list.push(partner);
+    return list;
+  }, [currentUser, partner]);
 
   const getProfileById = useCallback(
-    (id: string) => profiles.find((p) => p.id === id),
+    (id: string | null | undefined) => {
+      if (!id) return undefined;
+      return profiles.find((p) => p.id === id);
+    },
     [profiles]
   );
 
@@ -123,221 +151,572 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const showToast = useCallback(
     (message: string, type: 'success' | 'error' = 'success') => {
-      const id = makeId('toast');
+      const id = makeToastId();
       setToasts((prev) => [...prev.slice(-2), { id, message, type }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 3200);
+      }, 3400);
     },
     []
   );
 
-  const pushActivity = useCallback(
-    (action: string, target: string) => {
-      const item: ActivityItem = {
-        id: makeId('act'),
-        actor_id: currentUser.id,
-        action,
-        target,
-        created_at: new Date().toISOString(),
-      };
-      setActivities((prev) => [item, ...prev].slice(0, 12));
+  // Fetch all workspace entities from Supabase
+  const fetchWorkspaceData = useCallback(
+    async (wsId: string, silent = false) => {
+      if (!supabase) return;
+      if (!silent) {
+        setLoadingData(true);
+      }
+      setDataError(null);
+
+      try {
+        const [tasksRes, notesRes, bucketRes] = await Promise.all([
+          supabase
+            .from('tasks')
+            .select('*')
+            .eq('workspace_id', wsId)
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('notes')
+            .select('*')
+            .eq('workspace_id', wsId)
+            .order('updated_at', { ascending: false }),
+          supabase
+            .from('bucket_list')
+            .select('*')
+            .eq('workspace_id', wsId)
+            .order('created_at', { ascending: false }),
+        ]);
+
+        const firstErr =
+          tasksRes.error ?? notesRes.error ?? bucketRes.error ?? null;
+        if (firstErr) {
+          setDataError(firstErr.message);
+          return;
+        }
+
+        setTasks((tasksRes.data ?? []) as Task[]);
+        setNotes((notesRes.data ?? []) as Note[]);
+        setBucketList((bucketRes.data ?? []) as BucketListItem[]);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Unexpected error loading data.';
+        setDataError(message);
+      } finally {
+        if (!silent) {
+          setLoadingData(false);
+        }
+      }
     },
-    [currentUser.id]
+    []
   );
 
-  // Tasks
+  const refreshData = useCallback(async () => {
+    if (!workspace?.id) return;
+    await fetchWorkspaceData(workspace.id, false);
+  }, [workspace?.id, fetchWorkspaceData]);
+
+  // Initial load + Realtime subscriptions + window focus sync
+  useEffect(() => {
+    const wsId = workspace?.id;
+    if (!wsId || !supabase) {
+      setTasks([]);
+      setNotes([]);
+      setBucketList([]);
+      setDataError(null);
+      setLoadingData(false);
+      return;
+    }
+
+    void fetchWorkspaceData(wsId, false);
+
+    const client = supabase;
+    const channel = client
+      .channel(`workspace-sync-${wsId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'tasks',
+          filter: `workspace_id=eq.${wsId}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as { id?: string })?.id;
+            if (oldId) {
+              setTasks((prev) => prev.filter((t) => t.id !== oldId));
+            }
+          } else if (payload.new) {
+            setTasks((prev) => upsertById(prev, payload.new as Task));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'notes',
+          filter: `workspace_id=eq.${wsId}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as { id?: string })?.id;
+            if (oldId) {
+              setNotes((prev) => prev.filter((n) => n.id !== oldId));
+            }
+          } else if (payload.new) {
+            setNotes((prev) => upsertById(prev, payload.new as Note));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'bucket_list',
+          filter: `workspace_id=eq.${wsId}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as { id?: string })?.id;
+            if (oldId) {
+              setBucketList((prev) => prev.filter((b) => b.id !== oldId));
+            }
+          } else if (payload.new) {
+            setBucketList((prev) =>
+              upsertById(prev, payload.new as BucketListItem)
+            );
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'workspace_members',
+          filter: `workspace_id=eq.${wsId}`,
+        },
+        () => {
+          void refreshWorkspace();
+        }
+      )
+      .subscribe();
+
+    // Auto-refetch fallback when tab regains focus
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchWorkspaceData(wsId, true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      void client.removeChannel(channel);
+    };
+  }, [workspace?.id, fetchWorkspaceData, refreshWorkspace]);
+
+  // Derive real shared activity summary from tasks, notes, and bucket list
+  const activities = useMemo<ActivityItem[]>(() => {
+    const items: ActivityItem[] = [];
+
+    for (const task of tasks) {
+      if (task.status === 'done') {
+        items.push({
+          id: `task-done-${task.id}`,
+          actor_id: task.assigned_to ?? task.created_by,
+          action: 'completed task',
+          target: task.title,
+          created_at: task.updated_at,
+        });
+      } else {
+        items.push({
+          id: `task-add-${task.id}`,
+          actor_id: task.created_by,
+          action: 'added task',
+          target: task.title,
+          created_at: task.created_at,
+        });
+      }
+    }
+
+    for (const note of notes) {
+      const wasUpdated = note.updated_at !== note.created_at;
+      items.push({
+        id: `note-${note.id}`,
+        actor_id: note.created_by,
+        action: wasUpdated ? 'updated note' : 'created note',
+        target: note.title,
+        created_at: note.updated_at,
+      });
+    }
+
+    for (const b of bucketList) {
+      if (b.is_completed && b.completed_at) {
+        items.push({
+          id: `bucket-done-${b.id}`,
+          actor_id: b.created_by,
+          action: 'checked off bucket list',
+          target: b.title,
+          created_at: b.completed_at,
+        });
+      } else {
+        items.push({
+          id: `bucket-add-${b.id}`,
+          actor_id: b.created_by,
+          action: 'added to bucket list',
+          target: b.title,
+          created_at: b.created_at,
+        });
+      }
+    }
+
+    return items
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, 10);
+  }, [tasks, notes, bucketList]);
+
+  // ---------------- TASK CRUD ----------------
   const addTask = useCallback(
-    (input: TaskInput) => {
-      const now = new Date().toISOString();
-      const newTask: Task = {
-        id: makeId('task'),
-        workspace_id: workspace.id,
-        ...input,
-        created_by: currentUser.id,
-        created_at: now,
-        updated_at: now,
-      };
-      setTasks((prev) => [newTask, ...prev]);
-      pushActivity('added task', input.title);
+    async (input: TaskInput): Promise<boolean> => {
+      if (!supabase || !workspace?.id || !user?.id) {
+        showToast('Workspace not ready yet', 'error');
+        return false;
+      }
+
+      const { data, error } = await supabase
+        .from('tasks')
+        .insert({
+          workspace_id: workspace.id,
+          title: input.title.trim(),
+          description: input.description.trim(),
+          status: input.status,
+          priority: input.priority,
+          due_date: input.due_date || null,
+          assigned_to: input.assigned_to || null,
+          created_by: user.id,
+        })
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        showToast(error?.message ?? 'Failed to add task', 'error');
+        return false;
+      }
+
+      setTasks((prev) => upsertById(prev, data as Task));
       showToast('Task added to Little Space');
+      return true;
     },
-    [workspace.id, currentUser.id, pushActivity, showToast]
+    [workspace?.id, user?.id, showToast]
   );
 
   const updateTask = useCallback(
-    (id: string, input: Partial<TaskInput>) => {
-      setTasks((prev) =>
-        prev.map((task) =>
-          task.id === id
-            ? { ...task, ...input, updated_at: new Date().toISOString() }
-            : task
-        )
-      );
+    async (id: string, input: Partial<TaskInput>): Promise<boolean> => {
+      if (!supabase || !workspace?.id) return false;
+
+      const patch: Record<string, unknown> = {};
+      if (input.title !== undefined) patch.title = input.title.trim();
+      if (input.description !== undefined)
+        patch.description = input.description.trim();
+      if (input.status !== undefined) patch.status = input.status;
+      if (input.priority !== undefined) patch.priority = input.priority;
+      if (input.due_date !== undefined) patch.due_date = input.due_date || null;
+      if (input.assigned_to !== undefined)
+        patch.assigned_to = input.assigned_to || null;
+
+      const { data, error } = await supabase
+        .from('tasks')
+        .update(patch)
+        .eq('id', id)
+        .eq('workspace_id', workspace.id)
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        showToast(error?.message ?? 'Failed to update task', 'error');
+        return false;
+      }
+
+      setTasks((prev) => upsertById(prev, data as Task));
       showToast('Task updated');
+      return true;
     },
-    [showToast]
+    [workspace?.id, showToast]
   );
 
   const toggleTaskDone = useCallback(
-    (id: string) => {
+    async (id: string): Promise<boolean> => {
+      const target = tasks.find((t) => t.id === id);
+      if (!target || !supabase || !workspace?.id) return false;
+
+      const nextStatus: TaskStatus = target.status === 'done' ? 'todo' : 'done';
+      // Optimistic update
       setTasks((prev) =>
-        prev.map((task) => {
-          if (task.id !== id) return task;
-          const nextStatus: TaskStatus = task.status === 'done' ? 'todo' : 'done';
-          if (nextStatus === 'done') {
-            pushActivity('completed task', task.title);
-          }
-          return {
-            ...task,
-            status: nextStatus,
-            updated_at: new Date().toISOString(),
-          };
-        })
+        prev.map((t) => (t.id === id ? { ...t, status: nextStatus } : t))
       );
+
+      const { data, error } = await supabase
+        .from('tasks')
+        .update({ status: nextStatus })
+        .eq('id', id)
+        .eq('workspace_id', workspace.id)
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        // Revert on error
+        setTasks((prev) => prev.map((t) => (t.id === id ? target : t)));
+        showToast(error?.message ?? 'Failed to update task status', 'error');
+        return false;
+      }
+
+      setTasks((prev) => upsertById(prev, data as Task));
+      if (nextStatus === 'done') {
+        showToast('Task completed ♡');
+      }
+      return true;
     },
-    [pushActivity]
+    [tasks, workspace?.id, showToast]
   );
 
   const deleteTask = useCallback(
-    (id: string) => {
+    async (id: string): Promise<boolean> => {
+      if (!supabase || !workspace?.id) return false;
+
+      const { error } = await supabase
+        .from('tasks')
+        .delete()
+        .eq('id', id)
+        .eq('workspace_id', workspace.id);
+
+      if (error) {
+        showToast(error.message, 'error');
+        return false;
+      }
+
       setTasks((prev) => prev.filter((t) => t.id !== id));
       showToast('Task deleted');
+      return true;
     },
-    [showToast]
+    [workspace?.id, showToast]
   );
 
-  // Notes
+  // ---------------- NOTE CRUD ----------------
   const addNote = useCallback(
-    (input: NoteInput) => {
-      const now = new Date().toISOString();
-      const newNote: Note = {
-        id: makeId('note'),
-        workspace_id: workspace.id,
-        title: input.title,
-        content: input.content,
-        created_by: currentUser.id,
-        created_at: now,
-        updated_at: now,
-      };
-      setNotes((prev) => [newNote, ...prev]);
-      pushActivity('created note', input.title);
+    async (input: NoteInput): Promise<boolean> => {
+      if (!supabase || !workspace?.id || !user?.id) {
+        showToast('Workspace not ready yet', 'error');
+        return false;
+      }
+
+      const { data, error } = await supabase
+        .from('notes')
+        .insert({
+          workspace_id: workspace.id,
+          title: input.title.trim(),
+          content: input.content.trim(),
+          created_by: user.id,
+        })
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        showToast(error?.message ?? 'Failed to save note', 'error');
+        return false;
+      }
+
+      setNotes((prev) => upsertById(prev, data as Note));
       showToast('Note saved');
+      return true;
     },
-    [workspace.id, currentUser.id, pushActivity, showToast]
+    [workspace?.id, user?.id, showToast]
   );
 
   const updateNote = useCallback(
-    (id: string, input: NoteInput) => {
-      setNotes((prev) =>
-        prev.map((n) =>
-          n.id === id
-            ? { ...n, ...input, updated_at: new Date().toISOString() }
-            : n
-        )
-      );
-      pushActivity('updated note', input.title);
+    async (id: string, input: NoteInput): Promise<boolean> => {
+      if (!supabase || !workspace?.id) return false;
+
+      const { data, error } = await supabase
+        .from('notes')
+        .update({
+          title: input.title.trim(),
+          content: input.content.trim(),
+        })
+        .eq('id', id)
+        .eq('workspace_id', workspace.id)
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        showToast(error?.message ?? 'Failed to update note', 'error');
+        return false;
+      }
+
+      setNotes((prev) => upsertById(prev, data as Note));
       showToast('Note updated');
+      return true;
     },
-    [pushActivity, showToast]
+    [workspace?.id, showToast]
   );
 
   const deleteNote = useCallback(
-    (id: string) => {
+    async (id: string): Promise<boolean> => {
+      if (!supabase || !workspace?.id) return false;
+
+      const { error } = await supabase
+        .from('notes')
+        .delete()
+        .eq('id', id)
+        .eq('workspace_id', workspace.id);
+
+      if (error) {
+        showToast(error.message, 'error');
+        return false;
+      }
+
       setNotes((prev) => prev.filter((n) => n.id !== id));
       showToast('Note deleted');
+      return true;
     },
-    [showToast]
+    [workspace?.id, showToast]
   );
 
-  // Bucket List
+  // ---------------- BUCKET LIST CRUD ----------------
   const addBucketItem = useCallback(
-    (input: BucketInput) => {
-      const newItem: BucketListItem = {
-        id: makeId('bucket'),
-        workspace_id: workspace.id,
-        title: input.title,
-        description: input.description,
-        category: input.category,
-        is_completed: false,
-        created_by: currentUser.id,
-        completed_at: null,
-        created_at: new Date().toISOString(),
-      };
-      setBucketList((prev) => [newItem, ...prev]);
-      pushActivity('added to bucket list', input.title);
+    async (input: BucketInput): Promise<boolean> => {
+      if (!supabase || !workspace?.id || !user?.id) {
+        showToast('Workspace not ready yet', 'error');
+        return false;
+      }
+
+      const { data, error } = await supabase
+        .from('bucket_list')
+        .insert({
+          workspace_id: workspace.id,
+          title: input.title.trim(),
+          description: input.description.trim(),
+          category: input.category || '',
+          is_completed: false,
+          created_by: user.id,
+          completed_at: null,
+        })
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        showToast(error?.message ?? 'Failed to add bucket list item', 'error');
+        return false;
+      }
+
+      setBucketList((prev) => upsertById(prev, data as BucketListItem));
       showToast('Added to your bucket list ♡');
+      return true;
     },
-    [workspace.id, currentUser.id, pushActivity, showToast]
+    [workspace?.id, user?.id, showToast]
   );
 
   const updateBucketItem = useCallback(
-    (id: string, input: BucketInput) => {
-      setBucketList((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, ...input } : item))
-      );
+    async (id: string, input: BucketInput): Promise<boolean> => {
+      if (!supabase || !workspace?.id) return false;
+
+      const { data, error } = await supabase
+        .from('bucket_list')
+        .update({
+          title: input.title.trim(),
+          description: input.description.trim(),
+          category: input.category || '',
+        })
+        .eq('id', id)
+        .eq('workspace_id', workspace.id)
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        showToast(error?.message ?? 'Failed to update item', 'error');
+        return false;
+      }
+
+      setBucketList((prev) => upsertById(prev, data as BucketListItem));
       showToast('Bucket list item updated');
+      return true;
     },
-    [showToast]
+    [workspace?.id, showToast]
   );
 
   const toggleBucketItem = useCallback(
-    (id: string) => {
+    async (id: string): Promise<boolean> => {
+      const target = bucketList.find((item) => item.id === id);
+      if (!target || !supabase || !workspace?.id) return false;
+
+      const nextCompleted = !target.is_completed;
+      const nextCompletedAt = nextCompleted ? new Date().toISOString() : null;
+
+      // Optimistic update
       setBucketList((prev) =>
-        prev.map((item) => {
-          if (item.id !== id) return item;
-          const nextCompleted = !item.is_completed;
-          if (nextCompleted) {
-            pushActivity('checked off bucket list', item.title);
-            showToast('Another memory made together ♡');
-          }
-          return {
-            ...item,
-            is_completed: nextCompleted,
-            completed_at: nextCompleted ? new Date().toISOString() : null,
-          };
-        })
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                is_completed: nextCompleted,
+                completed_at: nextCompletedAt,
+              }
+            : item
+        )
       );
+
+      const { data, error } = await supabase
+        .from('bucket_list')
+        .update({
+          is_completed: nextCompleted,
+          completed_at: nextCompletedAt,
+        })
+        .eq('id', id)
+        .eq('workspace_id', workspace.id)
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        // Revert on error
+        setBucketList((prev) => prev.map((i) => (i.id === id ? target : i)));
+        showToast(error?.message ?? 'Failed to update bucket list', 'error');
+        return false;
+      }
+
+      setBucketList((prev) => upsertById(prev, data as BucketListItem));
+      if (nextCompleted) {
+        showToast('Another memory made together ♡');
+      }
+      return true;
     },
-    [pushActivity, showToast]
+    [bucketList, workspace?.id, showToast]
   );
 
   const deleteBucketItem = useCallback(
-    (id: string) => {
+    async (id: string): Promise<boolean> => {
+      if (!supabase || !workspace?.id) return false;
+
+      const { error } = await supabase
+        .from('bucket_list')
+        .delete()
+        .eq('id', id)
+        .eq('workspace_id', workspace.id);
+
+      if (error) {
+        showToast(error.message, 'error');
+        return false;
+      }
+
       setBucketList((prev) => prev.filter((item) => item.id !== id));
       showToast('Removed from bucket list');
+      return true;
     },
-    [showToast]
+    [workspace?.id, showToast]
   );
-
-  // Profile & mock session
-  const updateDisplayName = useCallback(
-    (name: string) => {
-      const trimmed = name.trim();
-      if (!trimmed) return;
-      setProfiles((prev) =>
-        prev.map((p) =>
-          p.id === currentUser.id ? { ...p, display_name: trimmed } : p
-        )
-      );
-      showToast('Display name updated');
-    },
-    [currentUser.id, showToast]
-  );
-
-  const switchActivePartner = useCallback(() => {
-    setCurrentUserId(partner.id);
-    showToast(`Viewing workspace as ${partner.display_name}`);
-  }, [partner.id, partner.display_name, showToast]);
-
-  const signOutMock = useCallback(() => {
-    setIsSignedOut(true);
-  }, []);
-
-  const signInMock = useCallback(() => {
-    setIsSignedOut(false);
-    showToast(`Welcome back, ${currentUser.display_name} ♡`);
-  }, [currentUser.display_name, showToast]);
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({
@@ -345,17 +724,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       profiles,
       currentUser,
       partner,
-      isSignedOut,
       tasks,
       notes,
       bucketList,
       activities,
+      loadingData,
+      dataError,
       toasts,
       quickAddOpen,
       setQuickAddOpen,
       getProfileById,
       showToast,
       dismissToast,
+      refreshData,
       addTask,
       updateTask,
       toggleTaskDone,
@@ -367,26 +748,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       updateBucketItem,
       toggleBucketItem,
       deleteBucketItem,
-      updateDisplayName,
-      switchActivePartner,
-      signOutMock,
-      signInMock,
     }),
     [
       workspace,
       profiles,
       currentUser,
       partner,
-      isSignedOut,
       tasks,
       notes,
       bucketList,
       activities,
+      loadingData,
+      dataError,
       toasts,
       quickAddOpen,
       getProfileById,
       showToast,
       dismissToast,
+      refreshData,
       addTask,
       updateTask,
       toggleTaskDone,
@@ -398,10 +777,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       updateBucketItem,
       toggleBucketItem,
       deleteBucketItem,
-      updateDisplayName,
-      switchActivePartner,
-      signOutMock,
-      signInMock,
     ]
   );
 

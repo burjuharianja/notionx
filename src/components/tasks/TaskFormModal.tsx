@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { useWorkspace, type TaskInput } from '../../context/WorkspaceContext';
@@ -25,30 +26,32 @@ export function TaskFormModal({
   const [status, setStatus] = useState<TaskStatus>(defaultStatus);
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [dueDate, setDueDate] = useState<string>(getTodayISO());
-  const [assignedTo, setAssignedTo] = useState<string>(currentUser.id);
+  const [assignedTo, setAssignedTo] = useState<string>(currentUser?.id ?? '');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setError('');
+    setSaving(false);
     if (editingTask) {
       setTitle(editingTask.title);
       setDescription(editingTask.description);
       setStatus(editingTask.status);
       setPriority(editingTask.priority);
       setDueDate(editingTask.due_date ?? '');
-      setAssignedTo(editingTask.assigned_to);
+      setAssignedTo(editingTask.assigned_to ?? '');
     } else {
       setTitle('');
       setDescription('');
       setStatus(defaultStatus);
       setPriority('medium');
       setDueDate(getTodayISO());
-      setAssignedTo(currentUser.id);
+      setAssignedTo(currentUser?.id ?? '');
     }
-  }, [open, editingTask, defaultStatus, currentUser.id]);
+  }, [open, editingTask, defaultStatus, currentUser?.id]);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
       setError('Please add a task title.');
@@ -61,21 +64,26 @@ export function TaskFormModal({
       status,
       priority,
       due_date: dueDate ? dueDate : null,
-      assigned_to: assignedTo,
+      assigned_to: assignedTo ? assignedTo : null,
     };
 
-    if (editingTask) {
-      updateTask(editingTask.id, payload);
-    } else {
-      addTask(payload);
+    setSaving(true);
+    const ok = editingTask
+      ? await updateTask(editingTask.id, payload)
+      : await addTask(payload);
+    setSaving(false);
+
+    if (ok) {
+      onClose();
     }
-    onClose();
   };
 
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        if (!saving) onClose();
+      }}
       title={editingTask ? 'Edit Task' : 'New Shared Task'}
       description={
         editingTask
@@ -99,8 +107,9 @@ export function TaskFormModal({
               setTitle(e.target.value);
               if (error) setError('');
             }}
+            disabled={saving}
             placeholder="e.g., Pick up flowers for Sunday dinner"
-            className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-blush transition-colors"
+            className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
             autoFocus
           />
           {error && <p className="text-xs text-danger mt-1">{error}</p>}
@@ -118,8 +127,9 @@ export function TaskFormModal({
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            disabled={saving}
             placeholder="Add any helpful notes or details..."
-            className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-blush transition-colors resize-none"
+            className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-blush transition-colors resize-none disabled:opacity-60"
           />
         </div>
 
@@ -135,7 +145,8 @@ export function TaskFormModal({
               id="task-status"
               value={status}
               onChange={(e) => setStatus(e.target.value as TaskStatus)}
-              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors"
+              disabled={saving}
+              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
             >
               <option value="todo">To Do</option>
               <option value="in_progress">In Progress</option>
@@ -154,7 +165,8 @@ export function TaskFormModal({
               id="task-priority"
               value={priority}
               onChange={(e) => setPriority(e.target.value as TaskPriority)}
-              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors"
+              disabled={saving}
+              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
             >
               <option value="low">Low</option>
               <option value="medium">Medium</option>
@@ -176,7 +188,8 @@ export function TaskFormModal({
               type="date"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors"
+              disabled={saving}
+              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
             />
           </div>
 
@@ -191,12 +204,14 @@ export function TaskFormModal({
               id="task-assignee"
               value={assignedTo}
               onChange={(e) => setAssignedTo(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors"
+              disabled={saving}
+              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
             >
+              <option value="">Unassigned</option>
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.display_name}
-                  {p.id === currentUser.id ? ' (You)' : ''}
+                  {p.id === currentUser?.id ? ' (You)' : ''}
                 </option>
               ))}
             </select>
@@ -204,11 +219,20 @@ export function TaskFormModal({
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
-            {editingTask ? 'Save Changes' : 'Add Task'}
+          <Button type="submit" variant="primary" disabled={saving}>
+            {saving ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Saving...
+              </>
+            ) : editingTask ? (
+              'Save Changes'
+            ) : (
+              'Add Task'
+            )}
           </Button>
         </div>
       </form>

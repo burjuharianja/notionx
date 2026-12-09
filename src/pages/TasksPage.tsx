@@ -17,6 +17,7 @@ import { Badge } from '../components/ui/Badge';
 import { Avatar } from '../components/ui/Avatar';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { DataErrorBanner, PageLoadingState } from '../components/ui/LoadingState';
 import { TaskFormModal } from '../components/tasks/TaskFormModal';
 import { formatShortDate, isOverdue } from '../utils/date';
 import type { Task, TaskPriority, TaskStatus } from '../types';
@@ -51,6 +52,9 @@ export function TasksPage() {
   const {
     tasks,
     profiles,
+    loadingData,
+    dataError,
+    refreshData,
     getProfileById,
     toggleTaskDone,
     updateTask,
@@ -73,7 +77,11 @@ export function TasksPage() {
     return tasks.filter((task) => {
       if (statusFilter !== 'all' && task.status !== statusFilter) return false;
       if (priorityFilter !== 'all' && task.priority !== priorityFilter) return false;
-      if (assigneeFilter !== 'all' && task.assigned_to !== assigneeFilter) return false;
+      if (assigneeFilter === 'unassigned') {
+        if (task.assigned_to !== null) return false;
+      } else if (assigneeFilter !== 'all' && task.assigned_to !== assigneeFilter) {
+        return false;
+      }
       if (
         q &&
         !task.title.toLowerCase().includes(q) &&
@@ -158,6 +166,10 @@ export function TasksPage() {
         </div>
       </div>
 
+      {dataError && (
+        <DataErrorBanner message={dataError} onRetry={() => void refreshData()} />
+      )}
+
       {/* Search & Filters */}
       <Card padding="sm">
         <div className="flex flex-col lg:flex-row gap-3">
@@ -207,12 +219,13 @@ export function TasksPage() {
               onChange={(e) => setAssigneeFilter(e.target.value)}
               className="px-3 py-2 text-xs font-medium rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush"
             >
-              <option value="all">Both Partners</option>
+              <option value="all">All Assignees</option>
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.display_name}
                 </option>
               ))}
+              <option value="unassigned">Unassigned</option>
             </select>
 
             {hasFilters && (
@@ -225,7 +238,9 @@ export function TasksPage() {
       </Card>
 
       {/* Content */}
-      {filteredTasks.length === 0 ? (
+      {loadingData ? (
+        <PageLoadingState label="Loading shared tasks..." />
+      ) : filteredTasks.length === 0 ? (
         <EmptyState
           icon={<CheckSquare className="w-5 h-5" />}
           title={hasFilters ? 'No matching tasks' : 'No shared tasks yet'}
@@ -261,7 +276,7 @@ export function TasksPage() {
                 <div className="flex items-start gap-3">
                   <button
                     type="button"
-                    onClick={() => toggleTaskDone(task.id)}
+                    onClick={() => void toggleTaskDone(task.id)}
                     aria-label={isDone ? 'Mark incomplete' : 'Mark complete'}
                     className={`mt-0.5 w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                       isDone
@@ -305,7 +320,7 @@ export function TasksPage() {
                         {formatShortDate(task.due_date)}
                       </span>
 
-                      {assignee && (
+                      {assignee ? (
                         <span className="inline-flex items-center gap-1.5 text-ink-muted">
                           <Avatar
                             name={assignee.display_name}
@@ -314,11 +329,11 @@ export function TasksPage() {
                           />
                           <span>Assigned to {assignee.display_name}</span>
                         </span>
+                      ) : (
+                        <span>Unassigned</span>
                       )}
 
-                      {creator && (
-                        <span>Added by {creator.display_name}</span>
-                      )}
+                      {creator && <span>Added by {creator.display_name}</span>}
                     </div>
                   </div>
 
@@ -441,15 +456,17 @@ export function TasksPage() {
                             )}
                           </div>
 
-                          {/* Quick move status selector */}
-                          <div className="mt-2.5 flex items-center gap-1">
+                          {/* Quick move status buttons */}
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1">
                             {STATUS_COLUMNS.filter((c) => c.id !== task.status).map(
                               (targetCol) => (
                                 <button
                                   key={targetCol.id}
                                   type="button"
                                   onClick={() =>
-                                    updateTask(task.id, { status: targetCol.id })
+                                    void updateTask(task.id, {
+                                      status: targetCol.id,
+                                    })
                                   }
                                   className="text-[11px] px-2 py-1 rounded-lg bg-cream border border-border-soft/80 text-ink-muted hover:text-ink hover:border-blush-border transition-colors cursor-pointer"
                                 >
@@ -482,7 +499,7 @@ export function TasksPage() {
         open={Boolean(deletingTask)}
         onClose={() => setDeletingTask(null)}
         onConfirm={() => {
-          if (deletingTask) deleteTask(deletingTask.id);
+          if (deletingTask) void deleteTask(deletingTask.id);
         }}
         title="Delete this task?"
         message={`"${deletingTask?.title ?? ''}" will be removed from your shared workspace.`}

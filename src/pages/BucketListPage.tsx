@@ -5,6 +5,7 @@ import {
   Check,
   Pencil,
   Trash2,
+  Loader2,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Card } from '../components/ui/Card';
@@ -15,6 +16,7 @@ import { Modal } from '../components/ui/Modal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Avatar } from '../components/ui/Avatar';
+import { DataErrorBanner, PageLoadingState } from '../components/ui/LoadingState';
 import { formatDateTime } from '../utils/date';
 import type { BucketCategory, BucketListItem } from '../types';
 
@@ -27,7 +29,7 @@ const CATEGORIES: BucketCategory[] = [
 ];
 
 const categoryTone: Record<
-  BucketCategory,
+  string,
   'blush' | 'lavender' | 'sage' | 'amber' | 'neutral'
 > = {
   Travel: 'lavender',
@@ -40,6 +42,9 @@ const categoryTone: Record<
 export function BucketListPage() {
   const {
     bucketList,
+    loadingData,
+    dataError,
+    refreshData,
     getProfileById,
     addBucketItem,
     updateBucketItem,
@@ -54,7 +59,8 @@ export function BucketListPage() {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<BucketCategory | ''>('Together');
+  const [category, setCategory] = useState<string>('Together');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const completedCount = bucketList.filter((i) => i.is_completed).length;
@@ -76,6 +82,7 @@ export function BucketListPage() {
     setDescription('');
     setCategory('Together');
     setError('');
+    setSaving(false);
     setModalOpen(true);
   };
 
@@ -85,10 +92,11 @@ export function BucketListPage() {
     setDescription(item.description);
     setCategory(item.category);
     setError('');
+    setSaving(false);
     setModalOpen(true);
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
       setError('Please enter something you want to do together.');
@@ -101,12 +109,15 @@ export function BucketListPage() {
       category,
     };
 
-    if (editingItem) {
-      updateBucketItem(editingItem.id, payload);
-    } else {
-      addBucketItem(payload);
+    setSaving(true);
+    const ok = editingItem
+      ? await updateBucketItem(editingItem.id, payload)
+      : await addBucketItem(payload);
+    setSaving(false);
+
+    if (ok) {
+      setModalOpen(false);
     }
-    setModalOpen(false);
   };
 
   return (
@@ -132,6 +143,10 @@ export function BucketListPage() {
           Add Dream
         </Button>
       </div>
+
+      {dataError && (
+        <DataErrorBanner message={dataError} onRetry={() => void refreshData()} />
+      )}
 
       {/* Completion Progress Card */}
       <Card>
@@ -184,10 +199,16 @@ export function BucketListPage() {
       </div>
 
       {/* Bucket List Items */}
-      {filteredItems.length === 0 ? (
+      {loadingData ? (
+        <PageLoadingState label="Loading your bucket list..." />
+      ) : filteredItems.length === 0 ? (
         <EmptyState
           icon={<Sparkles className="w-5 h-5" />}
-          title="Nothing in this category yet"
+          title={
+            categoryFilter === 'all'
+              ? 'Your bucket list is empty'
+              : 'Nothing in this category yet'
+          }
           description="Add a place to visit, a cozy date night, or a tiny goal for the two of you."
           action={
             <Button variant="primary" size="sm" onClick={openCreate}>
@@ -210,7 +231,7 @@ export function BucketListPage() {
                 <div className="flex items-start gap-3">
                   <button
                     type="button"
-                    onClick={() => toggleBucketItem(item.id)}
+                    onClick={() => void toggleBucketItem(item.id)}
                     aria-label={
                       item.is_completed
                         ? 'Mark as not done yet'
@@ -268,7 +289,7 @@ export function BucketListPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
                       <div className="flex items-center gap-2">
                         {item.category && (
-                          <Badge tone={categoryTone[item.category]}>
+                          <Badge tone={categoryTone[item.category] ?? 'neutral'}>
                             {item.category}
                           </Badge>
                         )}
@@ -301,7 +322,9 @@ export function BucketListPage() {
       {/* Add / Edit Modal */}
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          if (!saving) setModalOpen(false);
+        }}
         title={editingItem ? 'Edit Bucket List Item' : 'Add to Bucket List'}
         description="Something lovely for the two of you to do."
       >
@@ -321,8 +344,9 @@ export function BucketListPage() {
                 setTitle(e.target.value);
                 if (error) setError('');
               }}
+              disabled={saving}
               placeholder="e.g., Visit a new city by train"
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-lavender transition-colors"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-lavender transition-colors disabled:opacity-60"
               autoFocus
             />
             {error && <p className="text-xs text-danger mt-1">{error}</p>}
@@ -340,8 +364,9 @@ export function BucketListPage() {
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              disabled={saving}
               placeholder="When, where, or anything to remember..."
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-lavender transition-colors resize-none"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-lavender transition-colors resize-none disabled:opacity-60"
             />
           </div>
 
@@ -355,10 +380,9 @@ export function BucketListPage() {
             <select
               id="bucket-category"
               value={category}
-              onChange={(e) =>
-                setCategory(e.target.value as BucketCategory | '')
-              }
-              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-lavender transition-colors"
+              onChange={(e) => setCategory(e.target.value)}
+              disabled={saving}
+              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-lavender transition-colors disabled:opacity-60"
             >
               <option value="">No category</option>
               {CATEGORIES.map((cat) => (
@@ -370,11 +394,24 @@ export function BucketListPage() {
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-1">
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => setModalOpen(false)}
+              disabled={saving}
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
-              {editingItem ? 'Save Changes' : 'Add to List'}
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Saving...
+                </>
+              ) : editingItem ? (
+                'Save Changes'
+              ) : (
+                'Add to List'
+              )}
             </Button>
           </div>
         </form>
@@ -385,7 +422,7 @@ export function BucketListPage() {
         open={Boolean(deletingItem)}
         onClose={() => setDeletingItem(null)}
         onConfirm={() => {
-          if (deletingItem) deleteBucketItem(deletingItem.id);
+          if (deletingItem) void deleteBucketItem(deletingItem.id);
         }}
         title="Remove from bucket list?"
         message={`"${deletingItem?.title ?? ''}" will be removed from your shared bucket list.`}

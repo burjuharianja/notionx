@@ -6,6 +6,7 @@ import {
   Pencil,
   Trash2,
   Clock,
+  Loader2,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Card } from '../components/ui/Card';
@@ -14,12 +15,21 @@ import { Modal } from '../components/ui/Modal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Avatar } from '../components/ui/Avatar';
+import { DataErrorBanner, PageLoadingState } from '../components/ui/LoadingState';
 import { formatDateTime } from '../utils/date';
 import type { Note } from '../types';
 
 export function NotesPage() {
-  const { notes, getProfileById, addNote, updateNote, deleteNote } =
-    useWorkspace();
+  const {
+    notes,
+    loadingData,
+    dataError,
+    refreshData,
+    getProfileById,
+    addNote,
+    updateNote,
+    deleteNote,
+  } = useWorkspace();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -28,6 +38,7 @@ export function NotesPage() {
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const filteredNotes = useMemo(() => {
@@ -47,6 +58,7 @@ export function NotesPage() {
     setTitle('');
     setContent('');
     setError('');
+    setSaving(false);
     setModalOpen(true);
   };
 
@@ -55,10 +67,11 @@ export function NotesPage() {
     setTitle(note.title);
     setContent(note.content);
     setError('');
+    setSaving(false);
     setModalOpen(true);
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
       setError('Please give your note a title.');
@@ -69,18 +82,21 @@ export function NotesPage() {
       return;
     }
 
-    if (editingNote) {
-      updateNote(editingNote.id, {
-        title: title.trim(),
-        content: content.trim(),
-      });
-    } else {
-      addNote({
-        title: title.trim(),
-        content: content.trim(),
-      });
+    setSaving(true);
+    const ok = editingNote
+      ? await updateNote(editingNote.id, {
+          title: title.trim(),
+          content: content.trim(),
+        })
+      : await addNote({
+          title: title.trim(),
+          content: content.trim(),
+        });
+    setSaving(false);
+
+    if (ok) {
+      setModalOpen(false);
     }
-    setModalOpen(false);
   };
 
   return (
@@ -107,6 +123,10 @@ export function NotesPage() {
         </Button>
       </div>
 
+      {dataError && (
+        <DataErrorBanner message={dataError} onRetry={() => void refreshData()} />
+      )}
+
       {/* Search */}
       <div className="relative max-w-md">
         <Search className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -120,7 +140,9 @@ export function NotesPage() {
       </div>
 
       {/* Notes Grid */}
-      {filteredNotes.length === 0 ? (
+      {loadingData ? (
+        <PageLoadingState label="Loading your little notes..." />
+      ) : filteredNotes.length === 0 ? (
         <EmptyState
           icon={<StickyNote className="w-5 h-5" />}
           title={searchQuery ? 'No notes found' : 'No little notes yet'}
@@ -216,7 +238,9 @@ export function NotesPage() {
       {/* Create / Edit Note Modal */}
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          if (!saving) setModalOpen(false);
+        }}
         title={editingNote ? 'Edit Note' : 'New Little Note'}
         description="Shared automatically with both partners."
       >
@@ -236,8 +260,9 @@ export function NotesPage() {
                 setTitle(e.target.value);
                 if (error) setError('');
               }}
+              disabled={saving}
               placeholder="e.g., Cafes we want to try"
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-lavender transition-colors"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-lavender transition-colors disabled:opacity-60"
               autoFocus
             />
           </div>
@@ -257,19 +282,33 @@ export function NotesPage() {
                 setContent(e.target.value);
                 if (error) setError('');
               }}
+              disabled={saving}
               placeholder="Write your note here..."
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-lavender transition-colors resize-y"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-lavender transition-colors resize-y disabled:opacity-60"
             />
           </div>
 
           {error && <p className="text-xs text-danger">{error}</p>}
 
           <div className="flex items-center justify-end gap-2 pt-1">
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => setModalOpen(false)}
+              disabled={saving}
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
-              {editingNote ? 'Save Changes' : 'Save Note'}
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Saving...
+                </>
+              ) : editingNote ? (
+                'Save Changes'
+              ) : (
+                'Save Note'
+              )}
             </Button>
           </div>
         </form>
@@ -280,7 +319,7 @@ export function NotesPage() {
         open={Boolean(deletingNote)}
         onClose={() => setDeletingNote(null)}
         onConfirm={() => {
-          if (deletingNote) deleteNote(deletingNote.id);
+          if (deletingNote) void deleteNote(deletingNote.id);
         }}
         title="Delete this note?"
         message={`"${deletingNote?.title ?? ''}" will be permanently removed.`}
