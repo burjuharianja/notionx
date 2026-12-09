@@ -42,7 +42,22 @@ interface AuthContextValue {
     inviteCode: string
   ) => Promise<{ workspace: Workspace | null; error: string | null }>;
   updateProfileName: (displayName: string) => Promise<{ error: string | null }>;
+  removePartner: () => Promise<{ error: string | null }>;
+  regenerateInviteCode: () => Promise<{
+    inviteCode: string | null;
+    error: string | null;
+  }>;
+  leaveWorkspace: () => Promise<{ error: string | null }>;
   refreshWorkspace: () => Promise<void>;
+}
+
+function generateClientInviteCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 6; i += 1) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `LS-${suffix}`;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -371,6 +386,81 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [session?.user, loadUserWorkspaceData]);
 
+  const removePartner = useCallback(async () => {
+    if (!supabase || !workspace?.id || !partnerProfile?.id) {
+      return { error: 'No connected partner to remove.' };
+    }
+
+    const { error } = await supabase
+      .from('workspace_members')
+      .delete()
+      .eq('workspace_id', workspace.id)
+      .eq('user_id', partnerProfile.id);
+
+    if (error) {
+      return { error: error.message };
+    }
+
+    setPartnerProfile(null);
+    setMemberCount(1);
+    return { error: null };
+  }, [workspace?.id, partnerProfile?.id]);
+
+  const regenerateInviteCode = useCallback(async () => {
+    if (!supabase || !workspace?.id) {
+      return { inviteCode: null, error: 'No active workspace found.' };
+    }
+
+    // Retry up to 3 times in the rare event of an invite_code collision
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const nextCode = generateClientInviteCode();
+      const { data, error } = await supabase
+        .from('workspaces')
+        .update({ invite_code: nextCode })
+        .eq('id', workspace.id)
+        .select('id, name, invite_code, created_at')
+        .single();
+
+      if (!error && data) {
+        setWorkspace(data as Workspace);
+        return { inviteCode: (data as Workspace).invite_code, error: null };
+      }
+
+      if (error?.code !== '23505') {
+        return {
+          inviteCode: null,
+          error: error?.message ?? 'Failed to regenerate invite code.',
+        };
+      }
+    }
+
+    return {
+      inviteCode: null,
+      error: 'Could not generate a unique invite code. Please try again.',
+    };
+  }, [workspace?.id]);
+
+  const leaveWorkspace = useCallback(async () => {
+    if (!supabase || !workspace?.id || !session?.user) {
+      return { error: 'No active workspace to leave.' };
+    }
+
+    const { error } = await supabase
+      .from('workspace_members')
+      .delete()
+      .eq('workspace_id', workspace.id)
+      .eq('user_id', session.user.id);
+
+    if (error) {
+      return { error: error.message };
+    }
+
+    setWorkspace(null);
+    setPartnerProfile(null);
+    setMemberCount(0);
+    return { error: null };
+  }, [workspace?.id, session?.user]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       isConfigured: isSupabaseConfigured,
@@ -388,6 +478,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       createWorkspace,
       joinWorkspace,
       updateProfileName,
+      removePartner,
+      regenerateInviteCode,
+      leaveWorkspace,
       refreshWorkspace,
     }),
     [
@@ -404,6 +497,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       createWorkspace,
       joinWorkspace,
       updateProfileName,
+      removePartner,
+      regenerateInviteCode,
+      leaveWorkspace,
       refreshWorkspace,
     ]
   );

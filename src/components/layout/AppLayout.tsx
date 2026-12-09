@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, Link } from 'react-router-dom';
 import {
   Home,
   CheckSquare,
@@ -7,8 +7,10 @@ import {
   Settings,
   Plus,
   Heart,
+  Timer,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { usePomodoro } from '../../context/PomodoroContext';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { ToastContainer } from '../ui/ToastContainer';
@@ -58,6 +60,7 @@ export function AppLayout() {
     toasts,
     dismissToast,
   } = useWorkspace();
+  const { isRunning, formattedTime } = usePomodoro();
 
   const workspaceName = workspace?.name ?? 'Little Space';
   const myName = currentUser?.display_name ?? 'You';
@@ -144,6 +147,24 @@ export function AppLayout() {
             ))}
           </nav>
 
+          {/* Active Focus Timer Pill (visible across all pages while running) */}
+          {isRunning && (
+            <div className="px-1">
+              <Link
+                to="/"
+                className="flex items-center justify-between px-3 py-2 rounded-2xl bg-mauve text-white text-xs font-medium shadow-xs hover:bg-mauve-hover transition-colors"
+              >
+                <span className="inline-flex items-center gap-1.5 text-sakura">
+                  <Timer className="w-3.5 h-3.5" />
+                  <span>Focus Timer</span>
+                </span>
+                <span className="font-mono font-semibold tabular-nums">
+                  {formattedTime}
+                </span>
+              </Link>
+            </div>
+          )}
+
           {/* Daily Love / Motivation Quote Box */}
           <div className="px-1 pt-1">
             <div className="p-3.5 rounded-2xl bg-cream border border-border-soft space-y-1.5">
@@ -195,6 +216,16 @@ export function AppLayout() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {isRunning && (
+            <Link
+              to="/"
+              aria-label="Active focus timer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-mauve text-white text-[11px] font-mono font-semibold tabular-nums"
+            >
+              <Timer className="w-3 h-3 text-sakura" />
+              {formattedTime}
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setQuickAddOpen(true)}

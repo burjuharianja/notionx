@@ -18,6 +18,7 @@ import { Badge } from '../components/ui/Badge';
 import { Avatar } from '../components/ui/Avatar';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { DataErrorBanner, PageLoadingState } from '../components/ui/LoadingState';
+import { PomodoroCard } from '../components/dashboard/PomodoroCard';
 import {
   formatRelativeTime,
   formatShortDate,
@@ -474,8 +475,11 @@ export function DashboardPage() {
               </Card>
             </div>
 
-            {/* Right Column: Upcoming Deadlines + Quote Widget + Shared Activity */}
+            {/* Right Column: Focus Timer + Upcoming Deadlines + Quote Widget + Shared Activity */}
             <div className="space-y-6">
+              {/* Deep Berry Mauve Pomodoro Focus Timer */}
+              <PomodoroCard />
+
               {/* Upcoming Deadlines */}
               <Card>
                 <div className="notion-header">

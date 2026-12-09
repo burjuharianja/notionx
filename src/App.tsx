@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { WorkspaceProvider } from './context/WorkspaceContext';
+import { PomodoroProvider } from './context/PomodoroContext';
 import {
   AuthOnlyRoute,
   ProtectedRoute,
@@ -39,7 +40,8 @@ export function App() {
   return (
     <AuthProvider>
       <WorkspaceProvider>
-        <BrowserRouter>
+        <PomodoroProvider>
+          <BrowserRouter>
           <Suspense
             fallback={
               <div className="min-h-screen bg-cream flex items-center justify-center">
@@ -73,7 +75,8 @@ export function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
-        </BrowserRouter>
+          </BrowserRouter>
+        </PomodoroProvider>
       </WorkspaceProvider>
     </AuthProvider>
   );

@@ -554,3 +554,26 @@ begin
   end if;
 end;
 $$;
+
+-- -----------------------------------------------------------------------------
+-- 8. WORKSPACE MANAGEMENT POLICIES (Remove Partner, Regenerate Code, Leave)
+-- Safe to run standalone in Supabase SQL Editor on top of existing schema.
+-- -----------------------------------------------------------------------------
+
+-- Allow workspace members to remove themselves (Leave Workspace) or their partner (Remove Partner)
+drop policy if exists "workspace_members_delete_self" on public.workspace_members;
+drop policy if exists "workspace_members_delete_member" on public.workspace_members;
+create policy "workspace_members_delete_member"
+  on public.workspace_members
+  for delete
+  to authenticated
+  using (public.is_workspace_member(workspace_id));
+
+-- Allow workspace members to update workspace metadata (including regenerating invite_code)
+drop policy if exists "workspaces_update_member" on public.workspaces;
+create policy "workspaces_update_member"
+  on public.workspaces
+  for update
+  to authenticated
+  using (public.is_workspace_member(id))
+  with check (public.is_workspace_member(id));

@@ -7,6 +7,8 @@ import {
   Users,
   RefreshCw,
   Loader2,
+  UserMinus,
+  DoorOpen,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -25,6 +27,9 @@ export function SettingsPage() {
     partnerProfile,
     memberCount,
     updateProfileName,
+    removePartner,
+    regenerateInviteCode,
+    leaveWorkspace,
     refreshWorkspace,
     signOut,
   } = useAuth();
@@ -36,7 +41,16 @@ export function SettingsPage() {
   const [displayName, setDisplayName] = useState(currentDisplayName);
   const [savingName, setSavingName] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [removingPartner, setRemovingPartner] = useState(false);
+  const [regeneratingCode, setRegeneratingCode] = useState(false);
+  const [leavingWorkspace, setLeavingWorkspace] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const [removePartnerConfirmOpen, setRemovePartnerConfirmOpen] =
+    useState(false);
+  const [regenCodeConfirmOpen, setRegenCodeConfirmOpen] = useState(false);
+  const [leaveWorkspaceConfirmOpen, setLeaveWorkspaceConfirmOpen] =
+    useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   useEffect(() => {
@@ -80,6 +94,39 @@ export function SettingsPage() {
     showToast('Workspace status refreshed');
   };
 
+  const handleRemovePartner = async () => {
+    setRemovingPartner(true);
+    const { error } = await removePartner();
+    setRemovingPartner(false);
+    if (error) {
+      showToast(error, 'error');
+      return;
+    }
+    showToast('Partner removed from workspace');
+  };
+
+  const handleRegenerateCode = async () => {
+    setRegeneratingCode(true);
+    const { inviteCode, error } = await regenerateInviteCode();
+    setRegeneratingCode(false);
+    if (error || !inviteCode) {
+      showToast(error ?? 'Failed to regenerate invite code', 'error');
+      return;
+    }
+    showToast(`New invite code generated: ${inviteCode}`);
+  };
+
+  const handleLeaveWorkspace = async () => {
+    setLeavingWorkspace(true);
+    const { error } = await leaveWorkspace();
+    setLeavingWorkspace(false);
+    if (error) {
+      showToast(error, 'error');
+      return;
+    }
+    showToast('You have left the workspace');
+  };
+
   return (
     <div className="space-y-6 max-w-2xl">
       {/* Header */}
@@ -89,7 +136,7 @@ export function SettingsPage() {
           <span className="italic font-normal text-blush">Settings</span> ♡
         </h1>
         <p className="text-sm text-ink-muted mt-1">
-          Manage your profile and view your shared workspace details.
+          Manage your profile, partner connection, and shared workspace.
         </p>
       </div>
 
@@ -161,20 +208,37 @@ export function SettingsPage() {
         </div>
 
         {partnerProfile ? (
-          <div className="flex items-center gap-3 p-4 rounded-2xl bg-cream border border-border-soft/80">
-            <Avatar
-              name={partnerProfile.display_name}
-              tone="lavender"
-              size="md"
-            />
-            <div>
-              <p className="text-sm font-medium text-ink">
-                {partnerProfile.display_name}
-              </p>
-              <p className="text-[11px] text-ink-subtle mt-0.5">
-                Joined {formatDateTime(partnerProfile.created_at)}
-              </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-cream border border-border-soft/80">
+            <div className="flex items-center gap-3">
+              <Avatar
+                name={partnerProfile.display_name}
+                tone="lavender"
+                size="md"
+              />
+              <div>
+                <p className="text-sm font-medium text-ink">
+                  {partnerProfile.display_name}
+                </p>
+                <p className="text-[11px] text-ink-subtle mt-0.5">
+                  Joined {formatDateTime(partnerProfile.created_at)}
+                </p>
+              </div>
             </div>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={removingPartner}
+              onClick={() => setRemovePartnerConfirmOpen(true)}
+              className="text-danger border-danger-soft hover:bg-danger-soft self-start sm:self-auto shrink-0"
+            >
+              {removingPartner ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <UserMinus className="w-3.5 h-3.5" />
+              )}
+              Remove Partner
+            </Button>
           </div>
         ) : (
           <div className="p-4 rounded-2xl bg-cream border border-border-soft/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -224,7 +288,7 @@ export function SettingsPage() {
                 {memberCount} / 2 partners
               </span>
             </div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 gap-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 gap-3">
               <div>
                 <p className="text-ink-muted">Invite Code</p>
                 <p className="text-[11px] text-ink-subtle">
@@ -233,7 +297,7 @@ export function SettingsPage() {
                     : 'Share with your partner to join'}
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <code className="px-2.5 py-1 rounded-lg bg-cream border border-border-soft text-xs font-semibold tracking-wider text-ink">
                   {workspace.invite_code}
                 </code>
@@ -245,32 +309,106 @@ export function SettingsPage() {
                   )}
                   {copied ? 'Copied' : 'Copy'}
                 </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={regeneratingCode}
+                  onClick={() => setRegenCodeConfirmOpen(true)}
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${regeneratingCode ? 'animate-spin' : ''}`}
+                  />
+                  Regenerate Code
+                </Button>
               </div>
             </div>
           </div>
         </Card>
       )}
 
-      {/* Account Actions */}
+      {/* Workspace & Account Actions */}
       <Card>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-medium text-ink">Sign Out</h2>
-            <p className="text-xs text-ink-muted mt-0.5">
-              Sign out of your Little Space account on this device.
-            </p>
+        <div className="notion-header">
+          <h2 className="notion-header-title">Session &amp; Membership</h2>
+        </div>
+
+        <div className="divide-y divide-border-soft/70">
+          {workspace && (
+            <div className="pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-medium text-ink">
+                  Leave Workspace
+                </h3>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Leave this shared workspace and return to Create / Join
+                  Workspace onboarding.
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={leavingWorkspace}
+                onClick={() => setLeaveWorkspaceConfirmOpen(true)}
+                className="text-danger border-danger-soft hover:bg-danger-soft self-start sm:self-auto shrink-0"
+              >
+                {leavingWorkspace ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <DoorOpen className="w-3.5 h-3.5" />
+                )}
+                Leave Workspace
+              </Button>
+            </div>
+          )}
+
+          <div className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-medium text-ink">Sign Out</h3>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Sign out of your Little Space account on this device.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setLogoutConfirmOpen(true)}
+              className="text-danger border-danger-soft hover:bg-danger-soft self-start sm:self-auto shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Log Out
+            </Button>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setLogoutConfirmOpen(true)}
-            className="text-danger border-danger-soft hover:bg-danger-soft self-start sm:self-auto"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Log Out
-          </Button>
         </div>
       </Card>
+
+      {/* Confirmation Dialogs */}
+      <ConfirmDialog
+        open={removePartnerConfirmOpen}
+        onClose={() => setRemovePartnerConfirmOpen(false)}
+        onConfirm={() => void handleRemovePartner()}
+        title="Remove partner from workspace?"
+        message={`${partnerProfile?.display_name ?? 'Your partner'} will lose access to this shared workspace until they rejoin with an invite code.`}
+        confirmLabel="Remove Partner"
+      />
+
+      <ConfirmDialog
+        open={regenCodeConfirmOpen}
+        onClose={() => setRegenCodeConfirmOpen(false)}
+        onConfirm={() => void handleRegenerateCode()}
+        title="Regenerate invite code?"
+        message="A new random invite code will be generated immediately, and the old code will no longer work."
+        confirmLabel="Regenerate Code"
+        destructive={false}
+      />
+
+      <ConfirmDialog
+        open={leaveWorkspaceConfirmOpen}
+        onClose={() => setLeaveWorkspaceConfirmOpen(false)}
+        onConfirm={() => void handleLeaveWorkspace()}
+        title="Leave this workspace?"
+        message="You will be removed from this workspace and taken back to the onboarding screen to create a new workspace or join another one."
+        confirmLabel="Leave Workspace"
+      />
 
       <ConfirmDialog
         open={logoutConfirmOpen}
