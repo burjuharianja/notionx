@@ -1,0 +1,396 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import {
+  Plus,
+  Sparkles,
+  Check,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
+import { useWorkspace } from '../context/WorkspaceContext';
+import { Card } from '../components/ui/Card';
+import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
+import { ProgressBar } from '../components/ui/ProgressBar';
+import { Modal } from '../components/ui/Modal';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Avatar } from '../components/ui/Avatar';
+import { formatDateTime } from '../utils/date';
+import type { BucketCategory, BucketListItem } from '../types';
+
+const CATEGORIES: BucketCategory[] = [
+  'Travel',
+  'Food & Coffee',
+  'Movies & Cozy',
+  'Outdoors',
+  'Together',
+];
+
+const categoryTone: Record<
+  BucketCategory,
+  'blush' | 'lavender' | 'sage' | 'amber' | 'neutral'
+> = {
+  Travel: 'lavender',
+  'Food & Coffee': 'amber',
+  'Movies & Cozy': 'blush',
+  Outdoors: 'sage',
+  Together: 'blush',
+};
+
+export function BucketListPage() {
+  const {
+    bucketList,
+    getProfileById,
+    addBucketItem,
+    updateBucketItem,
+    toggleBucketItem,
+    deleteBucketItem,
+  } = useWorkspace();
+
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<BucketListItem | null>(null);
+  const [deletingItem, setDeletingItem] = useState<BucketListItem | null>(null);
+
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState<BucketCategory | ''>('Together');
+  const [error, setError] = useState('');
+
+  const completedCount = bucketList.filter((i) => i.is_completed).length;
+  const totalCount = bucketList.length;
+  const progressPct =
+    totalCount === 0 ? 0 : Math.round((completedCount / totalCount) * 100);
+
+  const filteredItems = useMemo(() => {
+    return bucketList
+      .filter((item) =>
+        categoryFilter === 'all' ? true : item.category === categoryFilter
+      )
+      .sort((a, b) => Number(a.is_completed) - Number(b.is_completed));
+  }, [bucketList, categoryFilter]);
+
+  const openCreate = () => {
+    setEditingItem(null);
+    setTitle('');
+    setDescription('');
+    setCategory('Together');
+    setError('');
+    setModalOpen(true);
+  };
+
+  const openEdit = (item: BucketListItem) => {
+    setEditingItem(item);
+    setTitle(item.title);
+    setDescription(item.description);
+    setCategory(item.category);
+    setError('');
+    setModalOpen(true);
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) {
+      setError('Please enter something you want to do together.');
+      return;
+    }
+
+    const payload = {
+      title: title.trim(),
+      description: description.trim(),
+      category,
+    };
+
+    if (editingItem) {
+      updateBucketItem(editingItem.id, payload);
+    } else {
+      addBucketItem(payload);
+    }
+    setModalOpen(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-ink">
+            Bucket List ♡
+          </h1>
+          <p className="text-sm text-ink-muted mt-1">
+            Little dreams, weekend adventures, and memories to check off together.
+          </p>
+        </div>
+
+        <Button
+          variant="primary"
+          size="md"
+          onClick={openCreate}
+          className="self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" />
+          Add Dream
+        </Button>
+      </div>
+
+      {/* Completion Progress Card */}
+      <Card>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+          <div>
+            <p className="text-xs font-medium text-ink-muted">
+              Memories Checked Off
+            </p>
+            <p className="font-display text-xl font-medium text-ink mt-0.5">
+              {completedCount} of {totalCount} completed ({progressPct}%)
+            </p>
+          </div>
+          <Badge tone="lavender">
+            {totalCount - completedCount} still to go
+          </Badge>
+        </div>
+        <ProgressBar value={progressPct} tone="lavender" />
+      </Card>
+
+      {/* Category Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setCategoryFilter('all')}
+          className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+            categoryFilter === 'all'
+              ? 'bg-blush-soft text-blush border-blush-border'
+              : 'bg-surface text-ink-muted border-border-soft hover:text-ink'
+          }`}
+        >
+          All ({bucketList.length})
+        </button>
+        {CATEGORIES.map((cat) => {
+          const count = bucketList.filter((i) => i.category === cat).length;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                categoryFilter === cat
+                  ? 'bg-lavender-soft text-lavender border-lavender-border'
+                  : 'bg-surface text-ink-muted border-border-soft hover:text-ink'
+              }`}
+            >
+              {cat} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Bucket List Items */}
+      {filteredItems.length === 0 ? (
+        <EmptyState
+          icon={<Sparkles className="w-5 h-5" />}
+          title="Nothing in this category yet"
+          description="Add a place to visit, a cozy date night, or a tiny goal for the two of you."
+          action={
+            <Button variant="primary" size="sm" onClick={openCreate}>
+              <Plus className="w-3.5 h-3.5" />
+              Add Bucket List Item
+            </Button>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {filteredItems.map((item) => {
+            const creator = getProfileById(item.created_by);
+            return (
+              <Card
+                key={item.id}
+                padding="sm"
+                hoverable
+                className={item.is_completed ? 'bg-surface/75' : ''}
+              >
+                <div className="flex items-start gap-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleBucketItem(item.id)}
+                    aria-label={
+                      item.is_completed
+                        ? 'Mark as not done yet'
+                        : 'Mark as completed'
+                    }
+                    className={`mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                      item.is_completed
+                        ? 'bg-sage border-sage text-white'
+                        : 'border-border-soft bg-cream hover:border-lavender'
+                    }`}
+                  >
+                    {item.is_completed && (
+                      <Check className="w-3 h-3 stroke-[2.5]" />
+                    )}
+                  </button>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3
+                        className={`text-sm font-medium leading-snug ${
+                          item.is_completed
+                            ? 'line-through text-ink-subtle'
+                            : 'text-ink'
+                        }`}
+                      >
+                        {item.title}
+                      </h3>
+
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(item)}
+                          aria-label="Edit bucket list item"
+                          className="p-1 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-warm cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingItem(item)}
+                          aria-label="Delete bucket list item"
+                          className="p-1 rounded-lg text-ink-subtle hover:text-danger hover:bg-danger-soft cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {item.description && (
+                      <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+                        {item.description}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
+                      <div className="flex items-center gap-2">
+                        {item.category && (
+                          <Badge tone={categoryTone[item.category]}>
+                            {item.category}
+                          </Badge>
+                        )}
+                        {item.is_completed && item.completed_at && (
+                          <span className="text-[11px] text-sage font-medium">
+                            Done {formatDateTime(item.completed_at)}
+                          </span>
+                        )}
+                      </div>
+
+                      {creator && (
+                        <div className="flex items-center gap-1.5 text-[11px] text-ink-subtle">
+                          <Avatar
+                            name={creator.display_name}
+                            tone={creator.tone}
+                            size="xs"
+                          />
+                          <span>{creator.display_name}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Add / Edit Modal */}
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingItem ? 'Edit Bucket List Item' : 'Add to Bucket List'}
+        description="Something lovely for the two of you to do."
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="bucket-title"
+              className="block text-xs font-medium text-ink-muted mb-1.5"
+            >
+              What do you want to do?
+            </label>
+            <input
+              id="bucket-title"
+              type="text"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (error) setError('');
+              }}
+              placeholder="e.g., Visit a new city by train"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-lavender transition-colors"
+              autoFocus
+            />
+            {error && <p className="text-xs text-danger mt-1">{error}</p>}
+          </div>
+
+          <div>
+            <label
+              htmlFor="bucket-desc"
+              className="block text-xs font-medium text-ink-muted mb-1.5"
+            >
+              Little details <span className="text-ink-subtle font-normal">(optional)</span>
+            </label>
+            <textarea
+              id="bucket-desc"
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="When, where, or anything to remember..."
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-lavender transition-colors resize-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="bucket-category"
+              className="block text-xs font-medium text-ink-muted mb-1.5"
+            >
+              Category <span className="text-ink-subtle font-normal">(optional)</span>
+            </label>
+            <select
+              id="bucket-category"
+              value={category}
+              onChange={(e) =>
+                setCategory(e.target.value as BucketCategory | '')
+              }
+              className="w-full px-3 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-lavender transition-colors"
+            >
+              <option value="">No category</option>
+              {CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button variant="secondary" onClick={() => setModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary">
+              {editingItem ? 'Save Changes' : 'Add to List'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        open={Boolean(deletingItem)}
+        onClose={() => setDeletingItem(null)}
+        onConfirm={() => {
+          if (deletingItem) deleteBucketItem(deletingItem.id);
+        }}
+        title="Remove from bucket list?"
+        message={`"${deletingItem?.title ?? ''}" will be removed from your shared bucket list.`}
+        confirmLabel="Remove"
+      />
+    </div>
+  );
+}
