@@ -36,25 +36,30 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-cream flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-gradient-to-b from-[#FDF8F9] via-[#FDF4F7] to-[#F9EEF4] flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md space-y-5">
         {/* Brand Header */}
         <div className="text-center">
-          <div className="w-12 h-12 rounded-2xl bg-blush-soft border border-blush-border text-blush flex items-center justify-center mx-auto mb-3.5">
-            <Heart className="w-5 h-5 fill-blush/25" />
+          <div className="w-12 h-12 rounded-2xl bg-surface border border-blush-border text-blush flex items-center justify-center mx-auto mb-3.5 shadow-[var(--shadow-card)]">
+            <Heart className="w-5 h-5 fill-sakura text-blush" />
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-ink">
-            Little Space ♡
+          <h1 className="font-display text-3xl font-medium text-ink">
+            Little <span className="italic font-normal text-blush">Space</span>{' '}
+            ♡
           </h1>
-          <p className="text-sm text-ink-muted mt-1">
-            A little space for the two of us
+          <p className="text-xs tracking-wide text-ink-muted mt-1.5">
+            ✧ a little space for the two of us ✧
           </p>
         </div>
 
-        <Card padding="lg">
-          <div className="mb-5">
-            <h2 className="font-display text-lg font-medium text-ink">
-              Welcome back
+        <Card padding="lg" className="relative overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sakura via-blush to-lavender-border"
+          />
+          <div className="mb-5 pt-1">
+            <h2 className="font-display text-xl font-medium text-ink">
+              Welcome <span className="italic font-normal text-blush">back</span>
             </h2>
             <p className="text-xs text-ink-muted mt-0.5">
               Sign in to enter your shared couple workspace.

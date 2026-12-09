@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Plus,
@@ -8,6 +9,7 @@ import {
   StickyNote,
   Sparkles,
   Activity,
+  Heart,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Card } from '../components/ui/Card';
@@ -17,7 +19,6 @@ import { Avatar } from '../components/ui/Avatar';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { DataErrorBanner, PageLoadingState } from '../components/ui/LoadingState';
 import {
-  formatLongDate,
   formatRelativeTime,
   formatShortDate,
   getTodayISO,
@@ -30,8 +31,24 @@ const priorityTone: Record<TaskPriority, 'sage' | 'amber' | 'blush'> = {
   high: 'blush',
 };
 
+function getTimeGreeting(date: Date): string {
+  const h = date.getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function getDaysSince(isoDate?: string): number {
+  if (!isoDate) return 1;
+  const start = new Date(isoDate).getTime();
+  if (Number.isNaN(start)) return 1;
+  const diff = Math.floor((Date.now() - start) / (1000 * 60 * 60 * 24));
+  return Math.max(1, diff + 1);
+}
+
 export function DashboardPage() {
   const {
+    workspace,
     currentUser,
     partner,
     tasks,
@@ -45,6 +62,13 @@ export function DashboardPage() {
     toggleTaskDone,
     setQuickAddOpen,
   } = useWorkspace();
+
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const todayISO = getTodayISO();
 
@@ -65,34 +89,122 @@ export function DashboardPage() {
     .slice(0, 3);
 
   const myName = currentUser?.display_name ?? 'there';
+  const greeting = getTimeGreeting(now);
+
+  const monthLabel = now.toLocaleDateString('en-US', { month: 'short' });
+  const dayNumber = String(now.getDate()).padStart(2, '0');
+  const weekdayLabel = now.toLocaleDateString('en-US', { weekday: 'long' });
+  const hoursStr = String(now.getHours()).padStart(2, '0');
+  const minutesStr = String(now.getMinutes()).padStart(2, '0');
+  const daysTogether = getDaysSince(workspace?.created_at);
 
   return (
     <div className="space-y-6">
-      {/* Greeting Header */}
-      <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-ink-subtle uppercase tracking-wider">
-            {formatLongDate()}
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-ink mt-1">
-            Hello, you two! ♡
-          </h1>
-          <p className="text-sm text-ink-muted mt-1">
-            {partner
-              ? `Let's make today a little better, ${myName} & ${partner.display_name}.`
-              : `Let's make today a little better, ${myName}. Invite your partner in Settings anytime.`}
-          </p>
+      {/* Aesthetic Soft Sakura Top Banner */}
+      <section className="rounded-3xl overflow-hidden border border-border-soft bg-surface shadow-[var(--shadow-card)]">
+        <div className="relative h-28 sm:h-36 w-full bg-gradient-to-r from-[#FCE6EE] via-[#FDF0F4] to-[#F4E8F8] overflow-hidden">
+          {/* Delicate Sakura & Ribbon SVG Illustration */}
+          <svg
+            viewBox="0 0 900 180"
+            preserveAspectRatio="xMidYMid slice"
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full"
+          >
+            {/* Soft pastel sunlight orbs */}
+            <circle cx="140" cy="40" r="90" fill="#FFFFFF" fillOpacity="0.45" />
+            <circle cx="760" cy="30" r="110" fill="#F7D6E0" fillOpacity="0.45" />
+            <circle cx="480" cy="150" r="100" fill="#EFE6F7" fillOpacity="0.55" />
+
+            {/* Delicate cherry blossom branch (top right) */}
+            <path
+              d="M910 28 C820 42, 760 72, 685 88 C650 96, 615 92, 585 104"
+              stroke="#C996A6"
+              strokeWidth="2.2"
+              fill="none"
+              strokeLinecap="round"
+            />
+            <path
+              d="M780 56 C760 36, 742 26, 720 18"
+              stroke="#C996A6"
+              strokeWidth="1.6"
+              fill="none"
+              strokeLinecap="round"
+            />
+
+            {/* Sakura blossoms */}
+            {[
+              { x: 745, y: 66, s: 1.05 },
+              { x: 695, y: 84, s: 0.9 },
+              { x: 825, y: 46, s: 1.1 },
+              { x: 722, y: 24, s: 0.78 },
+              { x: 625, y: 98, s: 0.72 },
+            ].map((b, idx) => (
+              <g key={idx} transform={`translate(${b.x}, ${b.y}) scale(${b.s})`}>
+                <ellipse cx="0" cy="-10" rx="6" ry="9" fill="#FFFFFF" fillOpacity="0.92" />
+                <ellipse cx="9.5" cy="-3" rx="6" ry="9" transform="rotate(72 9.5 -3)" fill="#FBECEF" />
+                <ellipse cx="6" cy="8.5" rx="6" ry="9" transform="rotate(144 6 8.5)" fill="#F7D6E0" />
+                <ellipse cx="-6" cy="8.5" rx="6" ry="9" transform="rotate(216 -6 8.5)" fill="#FFFFFF" fillOpacity="0.92" />
+                <ellipse cx="-9.5" cy="-3" rx="6" ry="9" transform="rotate(288 -9.5 -3)" fill="#FBECEF" />
+                <circle cx="0" cy="0" r="3" fill="#C06C84" fillOpacity="0.65" />
+              </g>
+            ))}
+
+            {/* Drifting sakura petals */}
+            <ellipse cx="120" cy="108" rx="6" ry="3.5" transform="rotate(-24 120 108)" fill="#F4C2D2" fillOpacity="0.8" />
+            <ellipse cx="265" cy="54" rx="5" ry="3" transform="rotate(18 265 54)" fill="#FFFFFF" fillOpacity="0.85" />
+            <ellipse cx="420" cy="76" rx="5.5" ry="3" transform="rotate(-12 420 76)" fill="#F4C2D2" fillOpacity="0.7" />
+            <ellipse cx="535" cy="44" rx="4.5" ry="2.6" transform="rotate(30 535 44)" fill="#E3C9EC" fillOpacity="0.8" />
+            <ellipse cx="645" cy="142" rx="5" ry="3" transform="rotate(-35 645 142)" fill="#F4C2D2" fillOpacity="0.7" />
+          </svg>
+
+          {/* Subtle floating badge inside banner */}
+          <div className="relative h-full flex items-end justify-between px-5 sm:px-6 pb-4">
+            <div className="bg-surface/85 backdrop-blur-sm border border-border-soft rounded-2xl px-4 py-2 shadow-xs">
+              <p className="font-display text-lg sm:text-2xl font-medium text-ink leading-snug">
+                {greeting},{' '}
+                <span className="italic font-normal text-blush">you two!</span>{' '}
+                ♡
+              </p>
+              <p className="text-xs text-ink-muted mt-0.5">
+                {partner
+                  ? `Welcome back, ${myName} & ${partner.display_name}.`
+                  : `Welcome back, ${myName}. Invite your partner in Settings anytime.`}
+              </p>
+            </div>
+
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => setQuickAddOpen(true)}
+              className="hidden sm:inline-flex shadow-[0_4px_12px_rgba(192,108,132,0.28)]"
+            >
+              <Plus className="w-4 h-4" />
+              Quick Add Task
+            </Button>
+          </div>
         </div>
 
-        <Button
-          variant="primary"
-          size="md"
-          onClick={() => setQuickAddOpen(true)}
-          className="self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          Quick Add Task
-        </Button>
+        {/* Coquette Tagline Strip */}
+        <div className="px-4 sm:px-6 py-2.5 bg-surface border-t border-border-soft/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
+          <span className="tracking-wide flex items-center gap-2">
+            <span className="text-blush">♡</span>
+            <span>a little space for the two of us</span>
+            <span className="text-blush hidden sm:inline">✧</span>
+            <span className="hidden sm:inline">
+              sweet plans &amp; gentle routines
+            </span>
+            <span className="text-blush">⋆</span>
+          </span>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setQuickAddOpen(true)}
+            className="sm:hidden"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Quick Add
+          </Button>
+        </div>
       </section>
 
       {dataError && (
@@ -103,50 +215,105 @@ export function DashboardPage() {
         <PageLoadingState label="Loading your shared space..." />
       ) : (
         <>
-          {/* Progress & Summary Row */}
-          <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Card className="sm:col-span-2 flex flex-col justify-between gap-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-medium text-ink-muted">
-                    Shared Task Progress
-                  </p>
-                  <div className="flex items-baseline gap-2 mt-1">
-                    <span className="font-display text-2xl font-medium text-ink">
-                      {completionPct}%
-                    </span>
-                    <span className="text-xs text-ink-muted">
-                      {completedCount} of {totalTasks} tasks completed
-                    </span>
-                  </div>
-                </div>
-                <Badge tone="sage">
-                  {tasks.filter((t) => t.status === 'in_progress').length} in
-                  progress
-                </Badge>
-              </div>
-              <ProgressBar value={completionPct} tone="blush" />
-            </Card>
-
-            <Card className="flex flex-col justify-between gap-3">
+          {/* Notion Aesthetic Top Widgets Row: Deep Mauve Date Card + Flip Clock + Progress */}
+          <section className="grid grid-cols-2 lg:grid-cols-12 gap-4">
+            {/* Solid Deep Berry Mauve Date Card */}
+            <div className="col-span-1 lg:col-span-3 rounded-2xl bg-mauve text-white p-5 shadow-[var(--shadow-card)] flex flex-col justify-between min-h-[144px] relative overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="absolute -right-5 -top-5 w-20 h-20 rounded-full bg-white/8"
+              />
               <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-ink-muted">Bucket List</p>
-                <span className="w-7 h-7 rounded-xl bg-lavender-soft text-lavender flex items-center justify-center">
-                  <Sparkles className="w-3.5 h-3.5" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sakura">
+                  {monthLabel}
+                </span>
+                <span className="text-xs text-sakura/90" aria-hidden="true">
+                  ✧
                 </span>
               </div>
-              <div>
-                <p className="font-display text-2xl font-medium text-ink">
-                  {bucketCompleted}{' '}
-                  <span className="text-sm font-sans font-normal text-ink-muted">
-                    / {bucketList.length} done
-                  </span>
+              <div className="my-1">
+                <p className="font-display text-4xl sm:text-5xl font-medium leading-none tracking-tight">
+                  {dayNumber}
                 </p>
+              </div>
+              <p className="text-xs font-medium text-blush-soft/90 truncate">
+                {weekdayLabel}
+              </p>
+            </div>
+
+            {/* Pastel Flip-Clock & Together Counter Card */}
+            <Card className="col-span-1 lg:col-span-4 flex flex-col justify-between min-h-[144px]">
+              <div className="flex items-center justify-between">
+                <span className="notion-header-title">Our Clock</span>
+                <span className="text-[11px] font-medium text-blush bg-blush-soft px-2 py-0.5 rounded-full border border-blush-border">
+                  Day {daysTogether} ♡
+                </span>
+              </div>
+
+              <div className="flex items-center justify-center gap-2 my-2">
+                <div className="relative px-3.5 py-2 rounded-xl bg-blush-soft border border-blush-border text-mauve font-display text-2xl sm:text-3xl font-semibold tracking-wider shadow-xs">
+                  {hoursStr}
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-1.5 top-1/2 h-px bg-blush-border/80"
+                  />
+                </div>
+                <span className="font-display text-xl text-blush font-medium">
+                  :
+                </span>
+                <div className="relative px-3.5 py-2 rounded-xl bg-lavender-soft border border-lavender-border text-mauve font-display text-2xl sm:text-3xl font-semibold tracking-wider shadow-xs">
+                  {minutesStr}
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-1.5 top-1/2 h-px bg-lavender-border/80"
+                  />
+                </div>
+              </div>
+
+              <p className="text-[11px] text-ink-muted text-center truncate">
+                {partner
+                  ? `${myName} & ${partner.display_name}`
+                  : `${workspace?.name ?? 'Little Space'} ♡`}
+              </p>
+            </Card>
+
+            {/* Shared Task Progress & Bucket List Summary */}
+            <Card className="col-span-2 lg:col-span-5 flex flex-col justify-between gap-4">
+              <div>
+                <div className="notion-header !mb-3">
+                  <span className="notion-header-title">Task Progress</span>
+                  <Badge tone="sage">
+                    {tasks.filter((t) => t.status === 'in_progress').length} in
+                    progress
+                  </Badge>
+                </div>
+                <div className="flex items-baseline justify-between gap-2 mb-2.5">
+                  <span className="font-display text-2xl font-medium text-ink">
+                    {completionPct}%
+                  </span>
+                  <span className="text-xs text-ink-muted">
+                    {completedCount} of {totalTasks} tasks done
+                  </span>
+                </div>
+                <ProgressBar value={completionPct} tone="blush" />
+              </div>
+
+              <div className="pt-2.5 border-t border-border-soft/70 flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1.5 text-ink-muted">
+                  <Sparkles className="w-3.5 h-3.5 text-blush" />
+                  <span>
+                    Bucket List:{' '}
+                    <strong className="text-ink font-semibold">
+                      {bucketCompleted}/{bucketList.length}
+                    </strong>{' '}
+                    memories
+                  </span>
+                </span>
                 <Link
                   to="/bucket-list"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-lavender hover:underline mt-1"
+                  className="inline-flex items-center gap-1 font-medium text-mauve hover:text-blush transition-colors"
                 >
-                  See our plans <ArrowRight className="w-3 h-3" />
+                  Open <ArrowRight className="w-3 h-3" />
                 </Link>
               </div>
             </Card>
@@ -158,17 +325,15 @@ export function DashboardPage() {
             <div className="lg:col-span-2 space-y-6">
               {/* Today's Tasks */}
               <Card>
-                <div className="flex items-center justify-between mb-4">
+                <div className="notion-header">
                   <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-blush" />
-                    <h2 className="font-display text-base font-medium text-ink">
-                      Today&apos;s Tasks
-                    </h2>
-                    <Badge tone="neutral">{todaysTasks.length}</Badge>
+                    <Calendar className="w-3.5 h-3.5 text-blush" />
+                    <h2 className="notion-header-title">Today&apos;s Tasks</h2>
+                    <Badge tone="blush">{todaysTasks.length}</Badge>
                   </div>
                   <Link
                     to="/tasks"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-blush transition-colors"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-mauve transition-colors"
                   >
                     View all <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
@@ -176,8 +341,8 @@ export function DashboardPage() {
 
                 {todaysTasks.length === 0 ? (
                   <div className="py-8 text-center">
-                    <p className="text-sm text-ink-muted">
-                      Nothing scheduled for today yet.
+                    <p className="font-display italic text-base text-ink-muted">
+                      Nothing scheduled for today yet ♡
                     </p>
                     <Button
                       variant="secondary"
@@ -209,7 +374,7 @@ export function DashboardPage() {
                             }
                             className={`mt-0.5 w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                               isDone
-                                ? 'bg-sage border-sage text-white'
+                                ? 'bg-blush border-blush text-white'
                                 : 'border-border-soft bg-cream hover:border-blush'
                             }`}
                           >
@@ -256,36 +421,42 @@ export function DashboardPage() {
 
               {/* Recently Added Notes */}
               <Card>
-                <div className="flex items-center justify-between mb-4">
+                <div className="notion-header">
                   <div className="flex items-center gap-2">
-                    <StickyNote className="w-4 h-4 text-lavender" />
-                    <h2 className="font-display text-base font-medium text-ink">
+                    <StickyNote className="w-3.5 h-3.5 text-lavender" />
+                    <h2 className="notion-header-title">
                       Recently Added Notes
                     </h2>
                   </div>
                   <Link
                     to="/notes"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-lavender transition-colors"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-mauve transition-colors"
                   >
                     All notes <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
 
                 {recentNotes.length === 0 ? (
-                  <p className="text-sm text-ink-muted py-6 text-center">
-                    No notes yet. Save little ideas and memories together.
+                  <p className="font-display italic text-sm text-ink-muted py-6 text-center">
+                    No notes yet. Save little ideas and memories together ♡
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {recentNotes.map((note) => {
+                    {recentNotes.map((note, idx) => {
                       const author = getProfileById(note.created_by);
+                      const stickyBg =
+                        idx % 3 === 0
+                          ? 'bg-[#FFF5F8] border-[#F4D9E2]'
+                          : idx % 3 === 1
+                            ? 'bg-[#FFFBF4] border-[#F3E5D5]'
+                            : 'bg-[#F8F3FC] border-[#E5D7F2]';
                       return (
                         <Link
                           key={note.id}
                           to="/notes"
-                          className="group block p-3.5 rounded-2xl bg-cream border border-border-soft/80 hover:border-lavender-border transition-colors"
+                          className={`group block p-3.5 rounded-2xl border transition-all hover:shadow-[var(--shadow-card-hover)] ${stickyBg}`}
                         >
-                          <h3 className="text-sm font-medium text-ink group-hover:text-lavender transition-colors line-clamp-1">
+                          <h3 className="font-display text-sm font-medium text-ink group-hover:text-mauve transition-colors line-clamp-1">
                             {note.title}
                           </h3>
                           <p className="text-xs text-ink-muted mt-1.5 line-clamp-3 whitespace-pre-line leading-relaxed">
@@ -303,29 +474,29 @@ export function DashboardPage() {
               </Card>
             </div>
 
-            {/* Right Column: Upcoming Deadlines + Shared Activity */}
+            {/* Right Column: Upcoming Deadlines + Quote Widget + Shared Activity */}
             <div className="space-y-6">
               {/* Upcoming Deadlines */}
               <Card>
-                <div className="flex items-center gap-2 mb-4">
-                  <Clock className="w-4 h-4 text-sage" />
-                  <h2 className="font-display text-base font-medium text-ink">
-                    Upcoming Deadlines
-                  </h2>
+                <div className="notion-header">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-3.5 h-3.5 text-sage" />
+                    <h2 className="notion-header-title">Upcoming Deadlines</h2>
+                  </div>
                 </div>
 
                 {upcomingDeadlines.length === 0 ? (
-                  <p className="text-sm text-ink-muted py-4 text-center">
-                    You&apos;re all caught up on upcoming deadlines.
+                  <p className="font-display italic text-sm text-ink-muted py-4 text-center">
+                    All caught up on upcoming deadlines ✧
                   </p>
                 ) : (
-                  <ul className="space-y-3">
+                  <ul className="space-y-2.5">
                     {upcomingDeadlines.map((task) => {
                       const assignee = getProfileById(task.assigned_to);
                       return (
                         <li
                           key={task.id}
-                          className="p-3 rounded-xl bg-cream border border-border-soft/70 flex items-start justify-between gap-2.5"
+                          className="p-3 rounded-2xl bg-cream border border-border-soft/80 flex items-start justify-between gap-2.5"
                         >
                           <div className="min-w-0">
                             <p className="text-sm font-medium text-ink leading-snug line-clamp-1">
@@ -334,7 +505,9 @@ export function DashboardPage() {
                             <div className="flex items-center gap-2 mt-1 text-xs text-ink-muted">
                               <span>{formatShortDate(task.due_date)}</span>
                               <span>•</span>
-                              <span className="capitalize">{task.priority}</span>
+                              <span className="capitalize">
+                                {task.priority}
+                              </span>
                             </div>
                           </div>
                           {assignee && (
@@ -351,19 +524,30 @@ export function DashboardPage() {
                 )}
               </Card>
 
+              {/* Mobile-visible Daily Love Quote Box */}
+              <div className="md:hidden p-4 rounded-2xl bg-surface border border-border-soft shadow-[var(--shadow-card)] text-center space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-blush">
+                  <Heart className="w-3 h-3 fill-sakura" />
+                  <span>Little Reminder</span>
+                </div>
+                <p className="font-display italic text-sm text-mauve leading-relaxed">
+                  “The little things we do together become the sweetest
+                  memories.”
+                </p>
+              </div>
+
               {/* Shared Activity Summary */}
               <Card>
-                <div className="flex items-center gap-2 mb-4">
-                  <Activity className="w-4 h-4 text-blush" />
-                  <h2 className="font-display text-base font-medium text-ink">
-                    Shared Activity
-                  </h2>
+                <div className="notion-header">
+                  <div className="flex items-center gap-2">
+                    <Activity className="w-3.5 h-3.5 text-blush" />
+                    <h2 className="notion-header-title">Shared Activity</h2>
+                  </div>
                 </div>
 
                 {activities.length === 0 ? (
-                  <p className="text-sm text-ink-muted py-4 text-center">
-                    Activity will appear here as you two add tasks, notes, and
-                    bucket list plans.
+                  <p className="font-display italic text-sm text-ink-muted py-4 text-center">
+                    Activity will appear here as you two add plans together ♡
                   </p>
                 ) : (
                   <ul className="space-y-3.5">
@@ -380,7 +564,7 @@ export function DashboardPage() {
                           )}
                           <div className="min-w-0 flex-1">
                             <p className="text-xs text-ink leading-relaxed">
-                              <span className="font-medium">
+                              <span className="font-semibold text-mauve">
                                 {actor?.display_name ?? 'Partner'}
                               </span>{' '}
                               <span className="text-ink-muted">

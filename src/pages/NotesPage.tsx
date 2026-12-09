@@ -105,7 +105,7 @@ export function NotesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-medium text-ink">
-            Little Notes
+            Little <span className="italic font-normal text-blush">Notes</span> ♡
           </h1>
           <p className="text-sm text-ink-muted mt-1">
             A cozy spot for favorite places, movie lists, and little reminders.
@@ -170,17 +170,34 @@ export function NotesPage() {
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredNotes.map((note) => {
+          {filteredNotes.map((note, idx) => {
             const author = getProfileById(note.created_by);
+            const stickyTheme =
+              idx % 3 === 0
+                ? 'bg-[#FFF5F8] border-[#F3D4DF]'
+                : idx % 3 === 1
+                  ? 'bg-[#FFFBF3] border-[#F2E2CE]'
+                  : 'bg-[#F8F2FC] border-[#E4D3F2]';
+            const tapeColor =
+              idx % 3 === 0
+                ? 'bg-sakura/70'
+                : idx % 3 === 1
+                  ? 'bg-[#F5E0C5]/75'
+                  : 'bg-lavender-border/75';
             return (
               <Card
                 key={note.id}
                 hoverable
-                className="flex flex-col justify-between gap-4"
+                className={`relative flex flex-col justify-between gap-4 ${stickyTheme}`}
               >
+                {/* Delicate aesthetic sticky-note tape accent */}
+                <span
+                  aria-hidden="true"
+                  className={`w-12 h-1.5 rounded-full mx-auto -mt-1 mb-0.5 ${tapeColor}`}
+                />
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <h2 className="font-display text-base font-medium text-ink leading-snug">
+                    <h2 className="font-display text-lg font-medium text-ink leading-snug">
                       {note.title}
                     </h2>
                     <div className="flex items-center gap-0.5 shrink-0">

@@ -24,10 +24,34 @@ import type { Task, TaskPriority, TaskStatus } from '../types';
 
 type ViewMode = 'list' | 'kanban';
 
-const STATUS_COLUMNS: { id: TaskStatus; label: string; dot: string }[] = [
-  { id: 'todo', label: 'To Do', dot: 'bg-blush' },
-  { id: 'in_progress', label: 'In Progress', dot: 'bg-lavender' },
-  { id: 'done', label: 'Done', dot: 'bg-sage' },
+const STATUS_COLUMNS: {
+  id: TaskStatus;
+  label: string;
+  dot: string;
+  headerBg: string;
+  headerText: string;
+}[] = [
+  {
+    id: 'todo',
+    label: 'To Do',
+    dot: 'bg-blush',
+    headerBg: 'bg-blush-soft border-blush-border',
+    headerText: 'text-mauve',
+  },
+  {
+    id: 'in_progress',
+    label: 'In Progress',
+    dot: 'bg-lavender',
+    headerBg: 'bg-lavender-soft border-lavender-border',
+    headerText: 'text-lavender',
+  },
+  {
+    id: 'done',
+    label: 'Done',
+    dot: 'bg-sage',
+    headerBg: 'bg-sage-soft border-sage-border',
+    headerText: 'text-sage',
+  },
 ];
 
 const priorityTone: Record<TaskPriority, 'sage' | 'amber' | 'blush'> = {
@@ -123,7 +147,7 @@ export function TasksPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-medium text-ink">
-            Shared Tasks
+            Shared <span className="italic font-normal text-blush">Tasks</span> ♡
           </h1>
           <p className="text-sm text-ink-muted mt-1">
             Keep track of everyday errands, plans, and little reminders together.
@@ -280,7 +304,7 @@ export function TasksPage() {
                     aria-label={isDone ? 'Mark incomplete' : 'Mark complete'}
                     className={`mt-0.5 w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                       isDone
-                        ? 'bg-sage border-sage text-white'
+                        ? 'bg-blush border-blush text-white'
                         : 'border-border-soft bg-cream hover:border-blush'
                     }`}
                   >
@@ -368,15 +392,19 @@ export function TasksPage() {
             return (
               <div
                 key={col.id}
-                className="w-[84vw] max-w-[320px] shrink-0 snap-center md:w-auto md:max-w-none rounded-2xl bg-surface-warm/60 border border-border-soft p-3.5 space-y-3"
+                className="w-[84vw] max-w-[320px] shrink-0 snap-center md:w-auto md:max-w-none rounded-2xl bg-surface border border-border-soft shadow-[var(--shadow-card)] p-3.5 space-y-3"
               >
-                <div className="flex items-center justify-between px-1">
+                <div
+                  className={`flex items-center justify-between px-3 py-2 rounded-xl border ${col.headerBg}`}
+                >
                   <div className="flex items-center gap-2">
                     <span className={`w-2 h-2 rounded-full ${col.dot}`} />
-                    <h2 className="text-sm font-semibold text-ink">
+                    <h2
+                      className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${col.headerText}`}
+                    >
                       {col.label}
                     </h2>
-                    <span className="text-xs text-ink-subtle">
+                    <span className="text-xs text-ink-muted">
                       ({colTasks.length})
                     </span>
                   </div>
@@ -384,7 +412,7 @@ export function TasksPage() {
                     type="button"
                     onClick={() => openCreateModal(col.id)}
                     aria-label={`Add task to ${col.label}`}
-                    className="p-1 rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
+                    className="p-1 rounded-lg text-ink-muted hover:text-mauve hover:bg-surface/80 transition-colors cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                   </button>

@@ -85,7 +85,8 @@ export function SettingsPage() {
       {/* Header */}
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-medium text-ink">
-          Settings
+          Workspace{' '}
+          <span className="italic font-normal text-blush">Settings</span> ♡
         </h1>
         <p className="text-sm text-ink-muted mt-1">
           Manage your profile and view your shared workspace details.
@@ -149,12 +150,10 @@ export function SettingsPage() {
 
       {/* Partner Information */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
+        <div className="notion-header">
           <div className="flex items-center gap-2">
-            <Heart className="w-4 h-4 text-blush" />
-            <h2 className="font-display text-base font-medium text-ink">
-              Your Partner
-            </h2>
+            <Heart className="w-3.5 h-3.5 text-blush fill-sakura" />
+            <h2 className="notion-header-title">Your Partner</h2>
           </div>
           <Badge tone={partnerProfile ? 'sage' : 'amber'}>
             {partnerProfile ? 'Connected' : 'Waiting to join'}
@@ -207,11 +206,11 @@ export function SettingsPage() {
       {/* Shared Workspace Info */}
       {workspace && (
         <Card>
-          <div className="flex items-center gap-2 mb-4">
-            <Users className="w-4 h-4 text-lavender" />
-            <h2 className="font-display text-base font-medium text-ink">
-              Shared Workspace
-            </h2>
+          <div className="notion-header">
+            <div className="flex items-center gap-2">
+              <Users className="w-3.5 h-3.5 text-lavender" />
+              <h2 className="notion-header-title">Shared Workspace</h2>
+            </div>
           </div>
 
           <div className="space-y-3 text-sm">

@@ -2,42 +2,46 @@
 
 @theme {
   /* Typography */
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: "Fraunces", Georgia, Cambria, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Playfair Display", Georgia, Cambria, serif;
 
-  /* Base warm palette */
-  --color-cream: #FAF8F5;
+  /* Soft Sakura, Dusty Rose & Deep Mauve Palette */
+  --color-cream: #FDF8F9;
   --color-surface: #FFFFFF;
-  --color-surface-warm: #F5F1EB;
-  --color-border-soft: #EAE3DA;
-  --color-ink: #2E2927;
-  --color-ink-muted: #766D68;
-  --color-ink-subtle: #A39A94;
+  --color-surface-warm: #FBF1F4;
+  --color-border-soft: #F2D7E0;
+  --color-ink: #4A353C;
+  --color-ink-muted: #8C727A;
+  --color-ink-subtle: #B59CA4;
 
-  /* Soft pastel accents */
-  --color-blush: #CF7D91;
-  --color-blush-hover: #BF6C81;
-  --color-blush-soft: #F8E9ED;
-  --color-blush-border: #EED4DC;
+  /* Primary & High-Contrast Accents */
+  --color-blush: #C06C84;
+  --color-blush-hover: #AD5A72;
+  --color-blush-soft: #FBECEF;
+  --color-blush-border: #F2D7E0;
+  --color-sakura: #F7D6E0;
+  --color-mauve: #7D4E5D;
+  --color-mauve-hover: #6A404E;
 
-  --color-lavender: #8E7DBE;
-  --color-lavender-soft: #F0ECF8;
-  --color-lavender-border: #DFD7F0;
+  /* Secondary Pastel Accents */
+  --color-lavender: #8A6CA8;
+  --color-lavender-soft: #EFE6F7;
+  --color-lavender-border: #E0D0F0;
 
-  --color-sage: #6E977D;
-  --color-sage-soft: #EBF3EE;
-  --color-sage-border: #D2E4D9;
+  --color-sage: #5E8A75;
+  --color-sage-soft: #E4F0EA;
+  --color-sage-border: #CBE0D5;
 
-  --color-amber-soft: #FBF2E2;
-  --color-amber-ink: #A67534;
+  --color-amber-soft: #FCF1E3;
+  --color-amber-ink: #A66E44;
 
-  --color-danger: #C96464;
-  --color-danger-soft: #FCECEC;
+  --color-danger: #C25D6A;
+  --color-danger-soft: #FCEBEF;
 
-  /* Shadows */
-  --shadow-card: 0 1px 2px rgba(46, 41, 39, 0.04), 0 4px 16px rgba(46, 41, 39, 0.03);
-  --shadow-card-hover: 0 2px 6px rgba(46, 41, 39, 0.06), 0 8px 24px rgba(46, 41, 39, 0.05);
-  --shadow-modal: 0 12px 40px rgba(46, 41, 39, 0.12);
+  /* Delicate Coquette Shadows */
+  --shadow-card: 0 2px 10px rgba(125, 78, 93, 0.045), 0 1px 2px rgba(125, 78, 93, 0.025);
+  --shadow-card-hover: 0 6px 20px rgba(192, 108, 132, 0.09), 0 2px 6px rgba(125, 78, 93, 0.04);
+  --shadow-modal: 0 14px 40px rgba(74, 53, 60, 0.14);
 }
 
 @layer base {
@@ -49,10 +53,10 @@
   }
 
   h1, h2, h3 {
-    letter-spacing: -0.015em;
+    letter-spacing: -0.01em;
   }
 
-  /* Subtle custom scrollbar */
+  /* Subtle blush scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -63,16 +67,36 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #DDD5CC;
+    background: #EBCBD6;
     border-radius: 9999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #C9BEB3;
+    background: #DBAEC0;
   }
 }
 
 /* Safe area bottom padding for mobile bottom nav */
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Notion-style uppercase tracked section header */
+.notion-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.625rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--color-border-soft);
+}
+
+.notion-header-title {
+  font-size: 0.7rem;
+  line-height: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--color-mauve);
 }

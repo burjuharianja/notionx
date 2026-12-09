@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import {
   Plus,
   Sparkles,
-  Check,
+  Heart,
   Pencil,
   Trash2,
   Loader2,
@@ -126,7 +126,7 @@ export function BucketListPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-medium text-ink">
-            Bucket List ♡
+            Bucket <span className="italic font-normal text-blush">List</span> ♡
           </h1>
           <p className="text-sm text-ink-muted mt-1">
             Little dreams, weekend adventures, and memories to check off together.
@@ -150,20 +150,22 @@ export function BucketListPage() {
 
       {/* Completion Progress Card */}
       <Card>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-          <div>
-            <p className="text-xs font-medium text-ink-muted">
-              Memories Checked Off
-            </p>
-            <p className="font-display text-xl font-medium text-ink mt-0.5">
-              {completedCount} of {totalCount} completed ({progressPct}%)
-            </p>
-          </div>
-          <Badge tone="lavender">
-            {totalCount - completedCount} still to go
+        <div className="notion-header !mb-3">
+          <span className="notion-header-title">Memories Checked Off</span>
+          <Badge tone="blush">
+            {totalCount - completedCount} still to go ✧
           </Badge>
         </div>
-        <ProgressBar value={progressPct} tone="lavender" />
+        <div className="flex items-baseline justify-between gap-3 mb-3">
+          <p className="font-display text-2xl font-medium text-ink">
+            {completedCount} of {totalCount}{' '}
+            <span className="italic font-normal text-blush">completed</span>
+          </p>
+          <span className="text-xs font-semibold text-mauve">
+            {progressPct}%
+          </span>
+        </div>
+        <ProgressBar value={progressPct} tone="sakura" />
       </Card>
 
       {/* Category Filter Pills */}
@@ -237,14 +239,16 @@ export function BucketListPage() {
                         ? 'Mark as not done yet'
                         : 'Mark as completed'
                     }
-                    className={`mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                    className={`mt-0.5 w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
                       item.is_completed
-                        ? 'bg-sage border-sage text-white'
-                        : 'border-border-soft bg-cream hover:border-lavender'
+                        ? 'bg-blush border-blush text-white shadow-[0_2px_6px_rgba(192,108,132,0.28)]'
+                        : 'border-border-soft bg-cream hover:border-blush'
                     }`}
                   >
-                    {item.is_completed && (
-                      <Check className="w-3 h-3 stroke-[2.5]" />
+                    {item.is_completed ? (
+                      <Heart className="w-3 h-3 fill-white stroke-white" />
+                    ) : (
+                      <Heart className="w-3 h-3 text-blush/35" />
                     )}
                   </button>
 
@@ -294,8 +298,8 @@ export function BucketListPage() {
                           </Badge>
                         )}
                         {item.is_completed && item.completed_at && (
-                          <span className="text-[11px] text-sage font-medium">
-                            Done {formatDateTime(item.completed_at)}
+                          <span className="text-[11px] text-blush font-medium">
+                            ✧ Done {formatDateTime(item.completed_at)}
                           </span>
                         )}
                       </div>
