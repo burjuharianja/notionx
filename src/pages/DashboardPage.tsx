@@ -9,7 +9,6 @@ import {
   StickyNote,
   Sparkles,
   Activity,
-  Heart,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Card } from '../components/ui/Card';
@@ -19,6 +18,9 @@ import { Avatar } from '../components/ui/Avatar';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { DataErrorBanner, PageLoadingState } from '../components/ui/LoadingState';
 import { PomodoroCard } from '../components/dashboard/PomodoroCard';
+import { MilestonesCard } from '../components/dashboard/MilestonesCard';
+import { DailyLoveNoteCard } from '../components/dashboard/DailyLoveNoteCard';
+import { CoupleHabitsCard } from '../components/dashboard/CoupleHabitsCard';
 import {
   formatRelativeTime,
   formatShortDate,
@@ -39,17 +41,8 @@ function getTimeGreeting(date: Date): string {
   return 'Good evening';
 }
 
-function getDaysSince(isoDate?: string): number {
-  if (!isoDate) return 1;
-  const start = new Date(isoDate).getTime();
-  if (Number.isNaN(start)) return 1;
-  const diff = Math.floor((Date.now() - start) / (1000 * 60 * 60 * 24));
-  return Math.max(1, diff + 1);
-}
-
 export function DashboardPage() {
   const {
-    workspace,
     currentUser,
     partner,
     tasks,
@@ -97,7 +90,6 @@ export function DashboardPage() {
   const weekdayLabel = now.toLocaleDateString('en-US', { weekday: 'long' });
   const hoursStr = String(now.getHours()).padStart(2, '0');
   const minutesStr = String(now.getMinutes()).padStart(2, '0');
-  const daysTogether = getDaysSince(workspace?.created_at);
 
   return (
     <div className="space-y-6">
@@ -111,12 +103,10 @@ export function DashboardPage() {
             aria-hidden="true"
             className="absolute inset-0 w-full h-full"
           >
-            {/* Soft pastel sunlight orbs */}
             <circle cx="140" cy="40" r="90" fill="#FFFFFF" fillOpacity="0.45" />
             <circle cx="760" cy="30" r="110" fill="#F7D6E0" fillOpacity="0.45" />
             <circle cx="480" cy="150" r="100" fill="#EFE6F7" fillOpacity="0.55" />
 
-            {/* Delicate cherry blossom branch (top right) */}
             <path
               d="M910 28 C820 42, 760 72, 685 88 C650 96, 615 92, 585 104"
               stroke="#C996A6"
@@ -132,7 +122,6 @@ export function DashboardPage() {
               strokeLinecap="round"
             />
 
-            {/* Sakura blossoms */}
             {[
               { x: 745, y: 66, s: 1.05 },
               { x: 695, y: 84, s: 0.9 },
@@ -150,7 +139,6 @@ export function DashboardPage() {
               </g>
             ))}
 
-            {/* Drifting sakura petals */}
             <ellipse cx="120" cy="108" rx="6" ry="3.5" transform="rotate(-24 120 108)" fill="#F4C2D2" fillOpacity="0.8" />
             <ellipse cx="265" cy="54" rx="5" ry="3" transform="rotate(18 265 54)" fill="#FFFFFF" fillOpacity="0.85" />
             <ellipse cx="420" cy="76" rx="5.5" ry="3" transform="rotate(-12 420 76)" fill="#F4C2D2" fillOpacity="0.7" />
@@ -158,7 +146,6 @@ export function DashboardPage() {
             <ellipse cx="645" cy="142" rx="5" ry="3" transform="rotate(-35 645 142)" fill="#F4C2D2" fillOpacity="0.7" />
           </svg>
 
-          {/* Subtle floating badge inside banner */}
           <div className="relative h-full flex items-end justify-between px-5 sm:px-6 pb-4">
             <div className="bg-surface/85 backdrop-blur-sm border border-border-soft rounded-2xl px-4 py-2 shadow-xs">
               <p className="font-display text-lg sm:text-2xl font-medium text-ink leading-snug">
@@ -196,15 +183,20 @@ export function DashboardPage() {
             </span>
             <span className="text-blush">⋆</span>
           </span>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setQuickAddOpen(true)}
-            className="sm:hidden"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Quick Add
-          </Button>
+          <div className="flex items-center gap-2">
+            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blush-soft border border-blush-border text-[11px] font-mono font-medium text-mauve">
+              {hoursStr}:{minutesStr}
+            </span>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setQuickAddOpen(true)}
+              className="sm:hidden"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Quick Add
+            </Button>
+          </div>
         </div>
       </section>
 
@@ -216,10 +208,10 @@ export function DashboardPage() {
         <PageLoadingState label="Loading your shared space..." />
       ) : (
         <>
-          {/* Notion Aesthetic Top Widgets Row: Deep Mauve Date Card + Flip Clock + Progress */}
-          <section className="grid grid-cols-2 lg:grid-cols-12 gap-4">
+          {/* Notion Aesthetic Top Row: Deep Mauve Date Card + Twin Milestones + Progress */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Solid Deep Berry Mauve Date Card */}
-            <div className="col-span-1 lg:col-span-3 rounded-2xl bg-mauve text-white p-5 shadow-[var(--shadow-card)] flex flex-col justify-between min-h-[144px] relative overflow-hidden">
+            <div className="lg:col-span-3 rounded-2xl bg-mauve text-white p-5 shadow-[var(--shadow-card)] flex flex-col justify-between min-h-[144px] relative overflow-hidden">
               <div
                 aria-hidden="true"
                 className="absolute -right-5 -top-5 w-20 h-20 rounded-full bg-white/8"
@@ -228,8 +220,8 @@ export function DashboardPage() {
                 <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sakura">
                   {monthLabel}
                 </span>
-                <span className="text-xs text-sakura/90" aria-hidden="true">
-                  ✧
+                <span className="text-[11px] font-mono text-sakura/90">
+                  {hoursStr}:{minutesStr}
                 </span>
               </div>
               <div className="my-1">
@@ -242,50 +234,18 @@ export function DashboardPage() {
               </p>
             </div>
 
-            {/* Pastel Flip-Clock & Together Counter Card */}
-            <Card className="col-span-1 lg:col-span-4 flex flex-col justify-between min-h-[144px]">
-              <div className="flex items-center justify-between">
-                <span className="notion-header-title">Our Clock</span>
-                <span className="text-[11px] font-medium text-blush bg-blush-soft px-2 py-0.5 rounded-full border border-blush-border">
-                  Day {daysTogether} ♡
-                </span>
-              </div>
-
-              <div className="flex items-center justify-center gap-2 my-2">
-                <div className="relative px-3.5 py-2 rounded-xl bg-blush-soft border border-blush-border text-mauve font-display text-2xl sm:text-3xl font-semibold tracking-wider shadow-xs">
-                  {hoursStr}
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-1.5 top-1/2 h-px bg-blush-border/80"
-                  />
-                </div>
-                <span className="font-display text-xl text-blush font-medium">
-                  :
-                </span>
-                <div className="relative px-3.5 py-2 rounded-xl bg-lavender-soft border border-lavender-border text-mauve font-display text-2xl sm:text-3xl font-semibold tracking-wider shadow-xs">
-                  {minutesStr}
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-1.5 top-1/2 h-px bg-lavender-border/80"
-                  />
-                </div>
-              </div>
-
-              <p className="text-[11px] text-ink-muted text-center truncate">
-                {partner
-                  ? `${myName} & ${partner.display_name}`
-                  : `${workspace?.name ?? 'Little Space'} ♡`}
-              </p>
-            </Card>
+            {/* Twin Cards: Days Together & Special Date Countdown */}
+            <div className="lg:col-span-5">
+              <MilestonesCard />
+            </div>
 
             {/* Shared Task Progress & Bucket List Summary */}
-            <Card className="col-span-2 lg:col-span-5 flex flex-col justify-between gap-4">
+            <Card className="lg:col-span-4 flex flex-col justify-between gap-4">
               <div>
                 <div className="notion-header !mb-3">
                   <span className="notion-header-title">Task Progress</span>
                   <Badge tone="sage">
-                    {tasks.filter((t) => t.status === 'in_progress').length} in
-                    progress
+                    {tasks.filter((t) => t.status === 'in_progress').length} active
                   </Badge>
                 </div>
                 <div className="flex items-baseline justify-between gap-2 mb-2.5">
@@ -306,8 +266,7 @@ export function DashboardPage() {
                     Bucket List:{' '}
                     <strong className="text-ink font-semibold">
                       {bucketCompleted}/{bucketList.length}
-                    </strong>{' '}
-                    memories
+                    </strong>
                   </span>
                 </span>
                 <Link
@@ -322,7 +281,7 @@ export function DashboardPage() {
 
           {/* Main Two-Column Grid */}
           <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Left Column: Today's Tasks + Recent Notes */}
+            {/* Left Column: Today's Tasks + Couple Habit Tracker + Recent Notes */}
             <div className="lg:col-span-2 space-y-6">
               {/* Today's Tasks */}
               <Card>
@@ -420,6 +379,9 @@ export function DashboardPage() {
                 )}
               </Card>
 
+              {/* Couple Daily Habits / Ritual Bareng */}
+              <CoupleHabitsCard />
+
               {/* Recently Added Notes */}
               <Card>
                 <div className="notion-header">
@@ -475,8 +437,11 @@ export function DashboardPage() {
               </Card>
             </div>
 
-            {/* Right Column: Focus Timer + Upcoming Deadlines + Quote Widget + Shared Activity */}
+            {/* Right Column: Pinned Love Note + Focus Timer + Upcoming Deadlines + Shared Activity */}
             <div className="space-y-6">
+              {/* Pinned Daily Love Note */}
+              <DailyLoveNoteCard />
+
               {/* Deep Berry Mauve Pomodoro Focus Timer */}
               <PomodoroCard />
 
@@ -527,18 +492,6 @@ export function DashboardPage() {
                   </ul>
                 )}
               </Card>
-
-              {/* Mobile-visible Daily Love Quote Box */}
-              <div className="md:hidden p-4 rounded-2xl bg-surface border border-border-soft shadow-[var(--shadow-card)] text-center space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-blush">
-                  <Heart className="w-3 h-3 fill-sakura" />
-                  <span>Little Reminder</span>
-                </div>
-                <p className="font-display italic text-sm text-mauve leading-relaxed">
-                  “The little things we do together become the sweetest
-                  memories.”
-                </p>
-              </div>
 
               {/* Shared Activity Summary */}
               <Card>

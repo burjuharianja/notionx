@@ -10,6 +10,7 @@ import {
   UserMinus,
   DoorOpen,
   MessageCircle,
+  CalendarHeart,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -55,6 +56,7 @@ export function SettingsPage() {
     partnerProfile,
     memberCount,
     updateProfile,
+    updateWorkspaceMilestones,
     removePartner,
     regenerateInviteCode,
     leaveWorkspace,
@@ -70,6 +72,15 @@ export function SettingsPage() {
   const [displayName, setDisplayName] = useState(currentDisplayName);
   const [whatsappInput, setWhatsappInput] = useState(currentWhatsapp);
   const [savingProfile, setSavingProfile] = useState(false);
+
+  const currentAnniversary = workspace?.anniversary_date ?? '';
+  const currentEventTitle = workspace?.special_event_title ?? '';
+  const currentEventDate = workspace?.special_event_date ?? '';
+
+  const [anniversaryDate, setAnniversaryDate] = useState(currentAnniversary);
+  const [specialEventTitle, setSpecialEventTitle] = useState(currentEventTitle);
+  const [specialEventDate, setSpecialEventDate] = useState(currentEventDate);
+  const [savingMilestones, setSavingMilestones] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [removingPartner, setRemovingPartner] = useState(false);
   const [regeneratingCode, setRegeneratingCode] = useState(false);
@@ -90,6 +101,35 @@ export function SettingsPage() {
   useEffect(() => {
     setWhatsappInput(currentWhatsapp);
   }, [currentWhatsapp]);
+
+  useEffect(() => {
+    setAnniversaryDate(currentAnniversary);
+  }, [currentAnniversary]);
+
+  useEffect(() => {
+    setSpecialEventTitle(currentEventTitle);
+  }, [currentEventTitle]);
+
+  useEffect(() => {
+    setSpecialEventDate(currentEventDate);
+  }, [currentEventDate]);
+
+  const handleSaveMilestones = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingMilestones(true);
+    const { error } = await updateWorkspaceMilestones({
+      anniversary_date: anniversaryDate || null,
+      special_event_title: specialEventTitle.trim() || null,
+      special_event_date: specialEventDate || null,
+    });
+    setSavingMilestones(false);
+
+    if (error) {
+      showToast(error, 'error');
+      return;
+    }
+    showToast('Our Milestones berhasil disimpan ♡');
+  };
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
@@ -339,6 +379,98 @@ export function SettingsPage() {
           </div>
         )}
       </Card>
+
+      {/* Our Milestones */}
+      {workspace && (
+        <Card id="milestones" className="scroll-mt-20">
+          <div className="notion-header">
+            <div className="flex items-center gap-2">
+              <CalendarHeart className="w-3.5 h-3.5 text-blush" />
+              <h2 className="notion-header-title">Our Milestones</h2>
+            </div>
+            <Badge tone="blush">Dashboard Widget</Badge>
+          </div>
+
+          <form onSubmit={handleSaveMilestones} className="space-y-4">
+            <div>
+              <label
+                htmlFor="anniversary-date"
+                className="block text-xs font-medium text-ink-muted mb-1.5"
+              >
+                Tanggal Jadian / Mulai Bersama (Days Together)
+              </label>
+              <input
+                id="anniversary-date"
+                type="date"
+                value={anniversaryDate}
+                onChange={(e) => setAnniversaryDate(e.target.value)}
+                disabled={savingMilestones}
+                className="w-full px-3.5 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="special-event-title"
+                  className="block text-xs font-medium text-ink-muted mb-1.5"
+                >
+                  Nama Momen Spesial Berikutnya
+                </label>
+                <input
+                  id="special-event-title"
+                  type="text"
+                  maxLength={60}
+                  value={specialEventTitle}
+                  onChange={(e) => setSpecialEventTitle(e.target.value)}
+                  placeholder="Contoh: Anniversary / Nonton Konser"
+                  disabled={savingMilestones}
+                  className="w-full px-3.5 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="special-event-date"
+                  className="block text-xs font-medium text-ink-muted mb-1.5"
+                >
+                  Tanggal Momen Spesial (Countdown)
+                </label>
+                <input
+                  id="special-event-date"
+                  type="date"
+                  value={specialEventDate}
+                  onChange={(e) => setSpecialEventDate(e.target.value)}
+                  disabled={savingMilestones}
+                  className="w-full px-3.5 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={
+                  savingMilestones ||
+                  (anniversaryDate === currentAnniversary &&
+                    specialEventTitle.trim() === currentEventTitle &&
+                    specialEventDate === currentEventDate)
+                }
+              >
+                {savingMilestones ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Menyimpan...
+                  </>
+                ) : (
+                  'Save Milestones ♡'
+                )}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
 
       {/* Shared Workspace Info */}
       {workspace && (

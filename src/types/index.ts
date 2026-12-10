@@ -14,6 +14,12 @@ export interface Workspace {
   id: string;
   name: string;
   invite_code: string;
+  anniversary_date?: string | null;
+  special_event_title?: string | null;
+  special_event_date?: string | null;
+  love_note_content?: string | null;
+  love_note_updated_by?: string | null;
+  love_note_updated_at?: string | null;
   created_at: string;
 }
 
@@ -61,6 +67,24 @@ export interface BucketListItem {
   is_completed: boolean;
   created_by: string; // Profile id
   completed_at: string | null;
+  created_at: string;
+}
+
+export interface Habit {
+  id: string;
+  workspace_id: string;
+  title: string;
+  icon: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface HabitLog {
+  id: string;
+  habit_id: string;
+  workspace_id: string;
+  user_id: string;
+  log_date: string; // YYYY-MM-DD
   created_at: string;
 }
 

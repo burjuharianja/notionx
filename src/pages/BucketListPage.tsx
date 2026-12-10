@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Plus,
   Sparkles,
@@ -6,6 +6,7 @@ import {
   Pencil,
   Trash2,
   Loader2,
+  Dices,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Card } from '../components/ui/Card';
@@ -50,12 +51,19 @@ export function BucketListPage() {
     updateBucketItem,
     toggleBucketItem,
     deleteBucketItem,
+    showToast,
   } = useWorkspace();
 
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<BucketListItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<BucketListItem | null>(null);
+
+  // Date Roulette state
+  const [rouletteOpen, setRouletteOpen] = useState(false);
+  const [rouletteRolling, setRouletteRolling] = useState(false);
+  const [roulettePick, setRoulettePick] = useState<BucketListItem | null>(null);
+  const rollTimerRef = useRef<number | null>(null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -84,6 +92,45 @@ export function BucketListPage() {
     setError('');
     setSaving(false);
     setModalOpen(true);
+  };
+
+  const incompleteCandidates = useMemo(() => {
+    return bucketList.filter(
+      (item) =>
+        !item.is_completed &&
+        (categoryFilter === 'all' ? true : item.category === categoryFilter)
+    );
+  }, [bucketList, categoryFilter]);
+
+  const spinDateRoulette = (avoidId?: string) => {
+    if (incompleteCandidates.length === 0) {
+      showToast(
+        categoryFilter === 'all'
+          ? 'Semua bucket list sudah selesai! Tambahkan ide baru dulu ♡'
+          : `Belum ada rencana yang belum selesai di kategori "${categoryFilter}".`,
+        'error'
+      );
+      return;
+    }
+
+    if (rollTimerRef.current) {
+      window.clearTimeout(rollTimerRef.current);
+    }
+
+    setRouletteOpen(true);
+    setRouletteRolling(true);
+
+    const pool =
+      incompleteCandidates.length > 1 && avoidId
+        ? incompleteCandidates.filter((item) => item.id !== avoidId)
+        : incompleteCandidates;
+
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+
+    rollTimerRef.current = window.setTimeout(() => {
+      setRoulettePick(chosen);
+      setRouletteRolling(false);
+    }, 380);
   };
 
   const openEdit = (item: BucketListItem) => {
@@ -133,15 +180,20 @@ export function BucketListPage() {
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          size="md"
-          onClick={openCreate}
-          className="self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          Add Dream
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Button
+            variant="lavender"
+            size="md"
+            onClick={() => spinDateRoulette()}
+          >
+            <Sparkles className="w-4 h-4" />
+            Pick a Date ✨
+          </Button>
+          <Button variant="primary" size="md" onClick={openCreate}>
+            <Plus className="w-4 h-4" />
+            Add Dream
+          </Button>
+        </div>
       </div>
 
       {dataError && (
@@ -419,6 +471,102 @@ export function BucketListPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Date Roulette Surprise Modal */}
+      <Modal
+        open={rouletteOpen}
+        onClose={() => setRouletteOpen(false)}
+        title="Date Roulette ✨"
+        description={
+          categoryFilter === 'all'
+            ? 'Takdir kecil memilih rencana kencan kalian berikutnya ♡'
+            : `Dipilih acak dari kategori ${categoryFilter} ♡`
+        }
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-5 text-center">
+          <div
+            className={`relative p-6 rounded-2xl border border-blush-border bg-gradient-to-br from-[#FBECEF] via-[#FFF7F9] to-[#F5EEF9] transition-all duration-300 ${
+              rouletteRolling ? 'scale-[0.98] opacity-75' : 'scale-100 opacity-100'
+            }`}
+          >
+            <div className="w-11 h-11 rounded-2xl bg-surface border border-blush-border text-blush flex items-center justify-center mx-auto mb-3 shadow-xs">
+              {rouletteRolling ? (
+                <Dices className="w-5 h-5 animate-spin text-mauve" />
+              ) : (
+                <Heart className="w-5 h-5 fill-sakura text-blush" />
+              )}
+            </div>
+
+            {rouletteRolling || !roulettePick ? (
+              <div className="py-3 space-y-1">
+                <p className="font-display italic text-lg text-mauve">
+                  Mengacak ide manis untuk kalian...
+                </p>
+                <p className="text-xs text-ink-subtle">✧ sebentar ya ✧</p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {roulettePick.category && (
+                  <Badge tone={categoryTone[roulettePick.category] ?? 'blush'}>
+                    {roulettePick.category}
+                  </Badge>
+                )}
+                <h3 className="font-display text-2xl font-medium text-ink leading-snug">
+                  {roulettePick.title}
+                </h3>
+                {roulettePick.description && (
+                  <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                    {roulettePick.description}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+            <Button
+              variant="secondary"
+              size="md"
+              className="w-full sm:w-auto"
+              disabled={rouletteRolling}
+              onClick={() => spinDateRoulette(roulettePick?.id)}
+            >
+              <Dices className="w-4 h-4" />
+              Acak Lagi 🎲
+            </Button>
+
+            <Button
+              variant="primary"
+              size="md"
+              className="w-full sm:w-auto"
+              disabled={rouletteRolling || !roulettePick}
+              onClick={() => {
+                if (roulettePick) {
+                  showToast(`Yay! Rencana dipilih: "${roulettePick.title}" ♡`);
+                }
+                setRouletteOpen(false);
+              }}
+            >
+              Let&apos;s Do This! ♡
+            </Button>
+          </div>
+
+          {!rouletteRolling && roulettePick && (
+            <button
+              type="button"
+              onClick={() => {
+                const picked = roulettePick;
+                setRouletteOpen(false);
+                void toggleBucketItem(picked.id);
+              }}
+              className="text-xs text-ink-subtle hover:text-blush transition-colors cursor-pointer"
+            >
+              Sudah dilakukan? Tandai selesai sekarang ✧
+            </button>
+          )}
+        </div>
       </Modal>
 
       {/* Delete Confirmation */}

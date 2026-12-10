@@ -7,6 +7,7 @@ import {
   Trash2,
   Clock,
   Loader2,
+  Sparkles,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Card } from '../components/ui/Card';
@@ -62,6 +63,32 @@ export function NotesPage() {
     setModalOpen(true);
   };
 
+  const openSundayReset = () => {
+    const todayLabel = new Date().toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+
+    setEditingNote(null);
+    setTitle(`Sunday Reset — ${todayLabel}`);
+    setContent(
+      [
+        '1. Hal yang paling aku banggakan minggu ini:',
+        '- ',
+        '',
+        '2. Fokus utama kita minggu depan:',
+        '- ',
+        '',
+        '3. Satu hal kecil darimu yang paling aku syukuri minggu ini:',
+        '- ',
+      ].join('\n')
+    );
+    setError('');
+    setSaving(false);
+    setModalOpen(true);
+  };
+
   const openEdit = (note: Note) => {
     setEditingNote(note);
     setTitle(note.title);
@@ -112,15 +139,16 @@ export function NotesPage() {
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          size="md"
-          onClick={openCreate}
-          className="self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          New Note
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Button variant="lavender" size="md" onClick={openSundayReset}>
+            <Sparkles className="w-4 h-4" />
+            Sunday Reset ✨
+          </Button>
+          <Button variant="primary" size="md" onClick={openCreate}>
+            <Plus className="w-4 h-4" />
+            New Note
+          </Button>
+        </div>
       </div>
 
       {dataError && (

@@ -9,10 +9,13 @@ import {
 } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
+import { getTodayISO } from '../utils/date';
 import type {
   ActivityItem,
   BucketCategory,
   BucketListItem,
+  Habit,
+  HabitLog,
   Note,
   Profile,
   Task,
@@ -50,6 +53,8 @@ interface WorkspaceContextValue {
   tasks: Task[];
   notes: Note[];
   bucketList: BucketListItem[];
+  habits: Habit[];
+  todayHabitLogs: HabitLog[];
   activities: ActivityItem[];
   loadingData: boolean;
   dataError: string | null;
@@ -74,6 +79,10 @@ interface WorkspaceContextValue {
   updateBucketItem: (id: string, input: BucketInput) => Promise<boolean>;
   toggleBucketItem: (id: string) => Promise<boolean>;
   deleteBucketItem: (id: string) => Promise<boolean>;
+  // Habit Tracker CRUD
+  addHabit: (title: string, icon?: string) => Promise<boolean>;
+  deleteHabit: (id: string) => Promise<boolean>;
+  toggleMyHabitToday: (habitId: string) => Promise<boolean>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -96,11 +105,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     partnerProfile,
     workspace,
     refreshWorkspace,
+    applyWorkspaceUpdate,
   } = useAuth();
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [bucketList, setBucketList] = useState<BucketListItem[]>([]);
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [todayHabitLogs, setTodayHabitLogs] = useState<HabitLog[]>([]);
   const [loadingData, setLoadingData] = useState<boolean>(false);
   const [dataError, setDataError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -170,23 +182,35 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setDataError(null);
 
       try {
-        const [tasksRes, notesRes, bucketRes] = await Promise.all([
-          supabase
-            .from('tasks')
-            .select('*')
-            .eq('workspace_id', wsId)
-            .order('created_at', { ascending: false }),
-          supabase
-            .from('notes')
-            .select('*')
-            .eq('workspace_id', wsId)
-            .order('updated_at', { ascending: false }),
-          supabase
-            .from('bucket_list')
-            .select('*')
-            .eq('workspace_id', wsId)
-            .order('created_at', { ascending: false }),
-        ]);
+        const todayISO = getTodayISO();
+        const [tasksRes, notesRes, bucketRes, habitsRes, logsRes] =
+          await Promise.all([
+            supabase
+              .from('tasks')
+              .select('*')
+              .eq('workspace_id', wsId)
+              .order('created_at', { ascending: false }),
+            supabase
+              .from('notes')
+              .select('*')
+              .eq('workspace_id', wsId)
+              .order('updated_at', { ascending: false }),
+            supabase
+              .from('bucket_list')
+              .select('*')
+              .eq('workspace_id', wsId)
+              .order('created_at', { ascending: false }),
+            supabase
+              .from('habits')
+              .select('*')
+              .eq('workspace_id', wsId)
+              .order('created_at', { ascending: true }),
+            supabase
+              .from('habit_logs')
+              .select('*')
+              .eq('workspace_id', wsId)
+              .eq('log_date', todayISO),
+          ]);
 
         const firstErr =
           tasksRes.error ?? notesRes.error ?? bucketRes.error ?? null;
@@ -198,6 +222,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setTasks((tasksRes.data ?? []) as Task[]);
         setNotes((notesRes.data ?? []) as Note[]);
         setBucketList((bucketRes.data ?? []) as BucketListItem[]);
+        if (!habitsRes.error) {
+          setHabits((habitsRes.data ?? []) as Habit[]);
+        }
+        if (!logsRes.error) {
+          setTodayHabitLogs((logsRes.data ?? []) as HabitLog[]);
+        }
       } catch (err) {
         const message =
           err instanceof Error ? err.message : 'Unexpected error loading data.';
@@ -223,6 +253,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setTasks([]);
       setNotes([]);
       setBucketList([]);
+      setHabits([]);
+      setTodayHabitLogs([]);
       setDataError(null);
       setLoadingData(false);
       return;
@@ -304,6 +336,73 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           void refreshWorkspace();
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'workspaces',
+          filter: `id=eq.${wsId}`,
+        },
+        (payload) => {
+          if (payload.new) {
+            applyWorkspaceUpdate(payload.new as Workspace);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'habits',
+          filter: `workspace_id=eq.${wsId}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as { id?: string })?.id;
+            if (oldId) {
+              setHabits((prev) => prev.filter((h) => h.id !== oldId));
+              setTodayHabitLogs((prev) =>
+                prev.filter((l) => l.habit_id !== oldId)
+              );
+            }
+          } else if (payload.new) {
+            const nextHabit = payload.new as Habit;
+            setHabits((prev) => {
+              const exists = prev.some((h) => h.id === nextHabit.id);
+              return exists
+                ? prev.map((h) => (h.id === nextHabit.id ? nextHabit : h))
+                : [...prev, nextHabit];
+            });
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'habit_logs',
+          filter: `workspace_id=eq.${wsId}`,
+        },
+        (payload) => {
+          const todayISO = getTodayISO();
+          if (payload.eventType === 'DELETE') {
+            const oldRow = payload.old as Partial<HabitLog>;
+            if (oldRow?.id) {
+              setTodayHabitLogs((prev) =>
+                prev.filter((l) => l.id !== oldRow.id)
+              );
+            }
+          } else if (payload.new) {
+            const nextLog = payload.new as HabitLog;
+            if (nextLog.log_date === todayISO) {
+              setTodayHabitLogs((prev) => upsertById(prev, nextLog));
+            }
+          }
+        }
+      )
       .subscribe();
 
     // Auto-refetch fallback when tab regains focus
@@ -318,7 +417,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', handleVisibility);
       void client.removeChannel(channel);
     };
-  }, [workspace?.id, fetchWorkspaceData, refreshWorkspace]);
+  }, [workspace?.id, fetchWorkspaceData, refreshWorkspace, applyWorkspaceUpdate]);
 
   // Derive real shared activity summary from tasks, notes, and bucket list
   const activities = useMemo<ActivityItem[]>(() => {
@@ -718,6 +817,132 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [workspace?.id, showToast]
   );
 
+  // ---------------- HABIT TRACKER CRUD ----------------
+  const addHabit = useCallback(
+    async (title: string, icon = '♡'): Promise<boolean> => {
+      if (!supabase || !workspace?.id || !user?.id) {
+        showToast('Workspace not ready yet', 'error');
+        return false;
+      }
+
+      const trimmed = title.trim();
+      if (!trimmed) return false;
+
+      const { data, error } = await supabase
+        .from('habits')
+        .insert({
+          workspace_id: workspace.id,
+          title: trimmed,
+          icon: icon.trim() || '♡',
+          created_by: user.id,
+        })
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        showToast(error?.message ?? 'Failed to add habit', 'error');
+        return false;
+      }
+
+      const created = data as Habit;
+      setHabits((prev) =>
+        prev.some((h) => h.id === created.id) ? prev : [...prev, created]
+      );
+      showToast('Ritual harian ditambahkan ♡');
+      return true;
+    },
+    [workspace?.id, user?.id, showToast]
+  );
+
+  const deleteHabit = useCallback(
+    async (id: string): Promise<boolean> => {
+      if (!supabase || !workspace?.id) return false;
+
+      const { error } = await supabase
+        .from('habits')
+        .delete()
+        .eq('id', id)
+        .eq('workspace_id', workspace.id);
+
+      if (error) {
+        showToast(error.message, 'error');
+        return false;
+      }
+
+      setHabits((prev) => prev.filter((h) => h.id !== id));
+      setTodayHabitLogs((prev) => prev.filter((l) => l.habit_id !== id));
+      showToast('Habit dihapus');
+      return true;
+    },
+    [workspace?.id, showToast]
+  );
+
+  const toggleMyHabitToday = useCallback(
+    async (habitId: string): Promise<boolean> => {
+      if (!supabase || !workspace?.id || !user?.id) return false;
+
+      const todayISO = getTodayISO();
+      const existing = todayHabitLogs.find(
+        (l) =>
+          l.habit_id === habitId &&
+          l.user_id === user.id &&
+          l.log_date === todayISO
+      );
+
+      if (existing) {
+        setTodayHabitLogs((prev) => prev.filter((l) => l.id !== existing.id));
+        const { error } = await supabase
+          .from('habit_logs')
+          .delete()
+          .eq('id', existing.id)
+          .eq('user_id', user.id);
+
+        if (error) {
+          setTodayHabitLogs((prev) => upsertById(prev, existing));
+          showToast(error.message, 'error');
+          return false;
+        }
+        return true;
+      }
+
+      const tempId = `temp-${Date.now()}`;
+      const optimisticLog: HabitLog = {
+        id: tempId,
+        habit_id: habitId,
+        workspace_id: workspace.id,
+        user_id: user.id,
+        log_date: todayISO,
+        created_at: new Date().toISOString(),
+      };
+      setTodayHabitLogs((prev) => [...prev, optimisticLog]);
+
+      const { data, error } = await supabase
+        .from('habit_logs')
+        .insert({
+          habit_id: habitId,
+          workspace_id: workspace.id,
+          user_id: user.id,
+          log_date: todayISO,
+        })
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        setTodayHabitLogs((prev) => prev.filter((l) => l.id !== tempId));
+        showToast(error?.message ?? 'Failed to log habit', 'error');
+        return false;
+      }
+
+      const saved = data as HabitLog;
+      setTodayHabitLogs((prev) => {
+        const withoutTemp = prev.filter((l) => l.id !== tempId);
+        return upsertById(withoutTemp, saved);
+      });
+      return true;
+    },
+    [workspace?.id, user?.id, todayHabitLogs, showToast]
+  );
+
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       workspace,
@@ -727,6 +952,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       tasks,
       notes,
       bucketList,
+      habits,
+      todayHabitLogs,
       activities,
       loadingData,
       dataError,
@@ -748,6 +975,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       updateBucketItem,
       toggleBucketItem,
       deleteBucketItem,
+      addHabit,
+      deleteHabit,
+      toggleMyHabitToday,
     }),
     [
       workspace,
@@ -757,6 +987,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       tasks,
       notes,
       bucketList,
+      habits,
+      todayHabitLogs,
       activities,
       loadingData,
       dataError,
@@ -777,6 +1009,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       updateBucketItem,
       toggleBucketItem,
       deleteBucketItem,
+      addHabit,
+      deleteHabit,
+      toggleMyHabitToday,
     ]
   );
 

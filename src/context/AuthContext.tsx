@@ -47,6 +47,13 @@ interface AuthContextValue {
     displayName: string;
     whatsappNumber: string | null;
   }) => Promise<{ error: string | null }>;
+  updateWorkspaceMilestones: (input: {
+    anniversary_date: string | null;
+    special_event_title: string | null;
+    special_event_date: string | null;
+  }) => Promise<{ error: string | null }>;
+  updateLoveNote: (content: string) => Promise<{ error: string | null }>;
+  applyWorkspaceUpdate: (updated: Workspace) => void;
   removePartner: () => Promise<{ error: string | null }>;
   regenerateInviteCode: () => Promise<{
     inviteCode: string | null;
@@ -133,7 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 3. Load workspace details
       const { data: wsData, error: wsErr } = await supabase
         .from('workspaces')
-        .select('id, name, invite_code, created_at')
+        .select('*')
         .eq('id', membership.workspace_id)
         .maybeSingle();
 
@@ -141,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error('Failed to load workspace:', wsErr.message);
       }
 
-      setWorkspace(wsData ?? null);
+      setWorkspace((wsData as Workspace | null) ?? null);
 
       // 4. Load workspace members & partner profile
       const { data: membersData } = await supabase
@@ -410,6 +417,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [session?.user, loadUserWorkspaceData]);
 
+  const applyWorkspaceUpdate = useCallback((updated: Workspace) => {
+    setWorkspace((prev) => (prev ? { ...prev, ...updated } : updated));
+  }, []);
+
+  const updateWorkspaceMilestones = useCallback(
+    async ({
+      anniversary_date,
+      special_event_title,
+      special_event_date,
+    }: {
+      anniversary_date: string | null;
+      special_event_title: string | null;
+      special_event_date: string | null;
+    }) => {
+      if (!supabase || !workspace?.id) {
+        return { error: 'No active workspace found.' };
+      }
+
+      const { data, error } = await supabase
+        .from('workspaces')
+        .update({
+          anniversary_date: anniversary_date || null,
+          special_event_title: special_event_title?.trim() || null,
+          special_event_date: special_event_date || null,
+        })
+        .eq('id', workspace.id)
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        return { error: error?.message ?? 'Failed to save milestones.' };
+      }
+
+      setWorkspace(data as Workspace);
+      return { error: null };
+    },
+    [workspace?.id]
+  );
+
+  const updateLoveNote = useCallback(
+    async (content: string) => {
+      if (!supabase || !workspace?.id || !session?.user) {
+        return { error: 'You must be signed in.' };
+      }
+
+      const trimmed = content.trim();
+      const { data, error } = await supabase
+        .from('workspaces')
+        .update({
+          love_note_content: trimmed || null,
+          love_note_updated_by: session.user.id,
+          love_note_updated_at: new Date().toISOString(),
+        })
+        .eq('id', workspace.id)
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        return { error: error?.message ?? 'Failed to save love note.' };
+      }
+
+      setWorkspace(data as Workspace);
+      return { error: null };
+    },
+    [workspace?.id, session?.user]
+  );
+
   const removePartner = useCallback(async () => {
     if (!supabase || !workspace?.id || !partnerProfile?.id) {
       return { error: 'No connected partner to remove.' };
@@ -442,7 +516,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .from('workspaces')
         .update({ invite_code: nextCode })
         .eq('id', workspace.id)
-        .select('id, name, invite_code, created_at')
+        .select('*')
         .single();
 
       if (!error && data) {
@@ -503,6 +577,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       joinWorkspace,
       updateProfileName,
       updateProfile,
+      updateWorkspaceMilestones,
+      updateLoveNote,
+      applyWorkspaceUpdate,
       removePartner,
       regenerateInviteCode,
       leaveWorkspace,
@@ -523,6 +600,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       joinWorkspace,
       updateProfileName,
       updateProfile,
+      updateWorkspaceMilestones,
+      updateLoveNote,
+      applyWorkspaceUpdate,
       removePartner,
       regenerateInviteCode,
       leaveWorkspace,

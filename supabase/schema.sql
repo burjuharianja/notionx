@@ -23,6 +23,12 @@ create table if not exists public.workspaces (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(trim(name)) between 1 and 80),
   invite_code text not null unique check (char_length(trim(invite_code)) between 4 and 32),
+  anniversary_date date,
+  special_event_title text,
+  special_event_date date,
+  love_note_content text,
+  love_note_updated_by uuid references public.profiles(id) on delete set null,
+  love_note_updated_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -594,3 +600,150 @@ alter table public.tasks
 create index if not exists idx_tasks_due_date_reminder
   on public.tasks (due_date, status)
   where reminder_sent_at is null;
+
+-- -----------------------------------------------------------------------------
+-- 10. MILESTONES, PINNED DAILY LOVE NOTE & COUPLE HABIT TRACKER (+ REALTIME)
+-- Safe to run standalone in Supabase SQL Editor on top of existing schema.
+-- -----------------------------------------------------------------------------
+
+-- Workspace milestone & love note columns
+alter table public.workspaces
+  add column if not exists anniversary_date date,
+  add column if not exists special_event_title text,
+  add column if not exists special_event_date date,
+  add column if not exists love_note_content text,
+  add column if not exists love_note_updated_by uuid references public.profiles(id) on delete set null,
+  add column if not exists love_note_updated_at timestamptz;
+
+-- Couple daily habits table
+create table if not exists public.habits (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  title text not null check (char_length(trim(title)) between 1 and 80),
+  icon text not null default '♡',
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+-- Daily completion logs per partner per habit
+create table if not exists public.habit_logs (
+  id uuid primary key default gen_random_uuid(),
+  habit_id uuid not null references public.habits(id) on delete cascade,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  log_date date not null,
+  created_at timestamptz not null default now(),
+  constraint habit_logs_unique_per_day unique (habit_id, user_id, log_date)
+);
+
+create index if not exists idx_habits_workspace_id
+  on public.habits (workspace_id);
+
+create index if not exists idx_habit_logs_workspace_date
+  on public.habit_logs (workspace_id, log_date);
+
+-- RLS for habits
+alter table public.habits enable row level security;
+
+drop policy if exists "habits_select_member" on public.habits;
+create policy "habits_select_member"
+  on public.habits
+  for select
+  to authenticated
+  using (public.is_workspace_member(workspace_id));
+
+drop policy if exists "habits_insert_member" on public.habits;
+create policy "habits_insert_member"
+  on public.habits
+  for insert
+  to authenticated
+  with check (public.is_workspace_member(workspace_id));
+
+drop policy if exists "habits_update_member" on public.habits;
+create policy "habits_update_member"
+  on public.habits
+  for update
+  to authenticated
+  using (public.is_workspace_member(workspace_id))
+  with check (public.is_workspace_member(workspace_id));
+
+drop policy if exists "habits_delete_member" on public.habits;
+create policy "habits_delete_member"
+  on public.habits
+  for delete
+  to authenticated
+  using (public.is_workspace_member(workspace_id));
+
+-- RLS for habit_logs
+alter table public.habit_logs enable row level security;
+
+drop policy if exists "habit_logs_select_member" on public.habit_logs;
+create policy "habit_logs_select_member"
+  on public.habit_logs
+  for select
+  to authenticated
+  using (public.is_workspace_member(workspace_id));
+
+drop policy if exists "habit_logs_insert_member" on public.habit_logs;
+create policy "habit_logs_insert_member"
+  on public.habit_logs
+  for insert
+  to authenticated
+  with check (
+    public.is_workspace_member(workspace_id)
+    and user_id = auth.uid()
+  );
+
+drop policy if exists "habit_logs_update_member" on public.habit_logs;
+create policy "habit_logs_update_member"
+  on public.habit_logs
+  for update
+  to authenticated
+  using (
+    public.is_workspace_member(workspace_id)
+    and user_id = auth.uid()
+  )
+  with check (
+    public.is_workspace_member(workspace_id)
+    and user_id = auth.uid()
+  );
+
+drop policy if exists "habit_logs_delete_member" on public.habit_logs;
+create policy "habit_logs_delete_member"
+  on public.habit_logs
+  for delete
+  to authenticated
+  using (
+    public.is_workspace_member(workspace_id)
+    and user_id = auth.uid()
+  );
+
+-- Enable FULL replica identity and Realtime publication for instant couple sync
+alter table public.workspaces replica identity full;
+alter table public.habits replica identity full;
+alter table public.habit_logs replica identity full;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'workspaces'
+  ) then
+    alter publication supabase_realtime add table public.workspaces;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'habits'
+  ) then
+    alter publication supabase_realtime add table public.habits;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'habit_logs'
+  ) then
+    alter publication supabase_realtime add table public.habit_logs;
+  end if;
+end;
+$$;
