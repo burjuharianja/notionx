@@ -14,6 +14,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null check (char_length(trim(display_name)) between 1 and 80),
   avatar_url text,
+  whatsapp_number text,
   created_at timestamptz not null default now()
 );
 
@@ -47,6 +48,7 @@ create table if not exists public.tasks (
   due_date date,
   assigned_to uuid references public.profiles(id) on delete set null,
   created_by uuid not null references public.profiles(id) on delete cascade,
+  reminder_sent_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -577,3 +579,18 @@ create policy "workspaces_update_member"
   to authenticated
   using (public.is_workspace_member(id))
   with check (public.is_workspace_member(id));
+
+-- -----------------------------------------------------------------------------
+-- 9. WHATSAPP H-1 REMINDER COLUMNS (Vercel Cron + Fonnte)
+-- Safe to run standalone in Supabase SQL Editor on top of existing schema.
+-- -----------------------------------------------------------------------------
+
+alter table public.profiles
+  add column if not exists whatsapp_number text;
+
+alter table public.tasks
+  add column if not exists reminder_sent_at timestamptz;
+
+create index if not exists idx_tasks_due_date_reminder
+  on public.tasks (due_date, status)
+  where reminder_sent_at is null;

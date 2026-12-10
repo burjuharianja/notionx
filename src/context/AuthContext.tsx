@@ -15,6 +15,7 @@ export interface AuthProfile {
   id: string;
   display_name: string;
   avatar_url: string | null;
+  whatsapp_number: string | null;
   created_at: string;
 }
 
@@ -42,6 +43,10 @@ interface AuthContextValue {
     inviteCode: string
   ) => Promise<{ workspace: Workspace | null; error: string | null }>;
   updateProfileName: (displayName: string) => Promise<{ error: string | null }>;
+  updateProfile: (input: {
+    displayName: string;
+    whatsappNumber: string | null;
+  }) => Promise<{ error: string | null }>;
   removePartner: () => Promise<{ error: string | null }>;
   regenerateInviteCode: () => Promise<{
     inviteCode: string | null;
@@ -79,7 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 1. Load or bootstrap profile
       const { data: existingProfile, error: profileErr } = await supabase
         .from('profiles')
-        .select('id, display_name, avatar_url, created_at')
+        .select('id, display_name, avatar_url, whatsapp_number, created_at')
         .eq('id', user.id)
         .maybeSingle();
 
@@ -99,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data: createdProfile } = await supabase
           .from('profiles')
           .upsert({ id: user.id, display_name: fallbackName })
-          .select('id, display_name, avatar_url, created_at')
+          .select('id, display_name, avatar_url, whatsapp_number, created_at')
           .single();
 
         if (createdProfile) {
@@ -151,7 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (partnerId) {
         const { data: partnerData } = await supabase
           .from('profiles')
-          .select('id, display_name, avatar_url, created_at')
+          .select('id, display_name, avatar_url, whatsapp_number, created_at')
           .eq('id', partnerId)
           .maybeSingle();
 
@@ -351,21 +356,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [session?.user, loadUserWorkspaceData]
   );
 
-  const updateProfileName = useCallback(
-    async (displayName: string) => {
+  const updateProfile = useCallback(
+    async ({
+      displayName,
+      whatsappNumber,
+    }: {
+      displayName: string;
+      whatsappNumber: string | null;
+    }) => {
       if (!supabase || !session?.user) {
         return { error: 'You must be signed in.' };
       }
-      const trimmed = displayName.trim();
-      if (!trimmed) {
+      const trimmedName = displayName.trim();
+      if (!trimmedName) {
         return { error: 'Display name cannot be empty.' };
       }
 
       const { data, error } = await supabase
         .from('profiles')
-        .update({ display_name: trimmed })
+        .update({
+          display_name: trimmedName,
+          whatsapp_number: whatsappNumber,
+        })
         .eq('id', session.user.id)
-        .select('id, display_name, avatar_url, created_at')
+        .select('id, display_name, avatar_url, whatsapp_number, created_at')
         .single();
 
       if (error) {
@@ -378,6 +392,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { error: null };
     },
     [session?.user]
+  );
+
+  const updateProfileName = useCallback(
+    async (displayName: string) => {
+      return updateProfile({
+        displayName,
+        whatsappNumber: profile?.whatsapp_number ?? null,
+      });
+    },
+    [updateProfile, profile?.whatsapp_number]
   );
 
   const refreshWorkspace = useCallback(async () => {
@@ -478,6 +502,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       createWorkspace,
       joinWorkspace,
       updateProfileName,
+      updateProfile,
       removePartner,
       regenerateInviteCode,
       leaveWorkspace,
@@ -497,6 +522,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       createWorkspace,
       joinWorkspace,
       updateProfileName,
+      updateProfile,
       removePartner,
       regenerateInviteCode,
       leaveWorkspace,

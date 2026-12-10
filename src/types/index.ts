@@ -5,6 +5,7 @@ export interface Profile {
   display_name: string;
   email?: string;
   avatar_url?: string | null;
+  whatsapp_number?: string | null;
   tone: PartnerTone;
   created_at: string;
 }
@@ -29,6 +30,7 @@ export interface Task {
   due_date: string | null; // YYYY-MM-DD
   assigned_to: string | null; // Profile id or null (unassigned)
   created_by: string; // Profile id
+  reminder_sent_at?: string | null;
   created_at: string;
   updated_at: string;
 }

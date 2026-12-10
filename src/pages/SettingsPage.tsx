@@ -9,6 +9,7 @@ import {
   Loader2,
   UserMinus,
   DoorOpen,
+  MessageCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -19,6 +20,33 @@ import { Badge } from '../components/ui/Badge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { formatDateTime } from '../utils/date';
 
+function normalizeWhatsappNumber(raw: string): {
+  value: string | null;
+  error: string | null;
+} {
+  // Remove spaces, hyphens, parentheses, and leading plus sign
+  let cleaned = raw.replace(/[\s\-()+]/g, '');
+  if (!cleaned) {
+    return { value: null, error: null };
+  }
+  if (!/^\d+$/.test(cleaned)) {
+    return {
+      value: null,
+      error: 'Nomor WhatsApp hanya boleh berisi angka (contoh: 6281234567890).',
+    };
+  }
+  if (cleaned.startsWith('08')) {
+    cleaned = `62${cleaned.slice(1)}`;
+  }
+  if (cleaned.length < 9 || cleaned.length > 15) {
+    return {
+      value: null,
+      error: 'Panjang nomor WhatsApp tidak valid (9–15 digit).',
+    };
+  }
+  return { value: cleaned, error: null };
+}
+
 export function SettingsPage() {
   const {
     user,
@@ -26,7 +54,7 @@ export function SettingsPage() {
     workspace,
     partnerProfile,
     memberCount,
-    updateProfileName,
+    updateProfile,
     removePartner,
     regenerateInviteCode,
     leaveWorkspace,
@@ -37,9 +65,11 @@ export function SettingsPage() {
 
   const currentDisplayName =
     profile?.display_name ?? user?.email?.split('@')[0] ?? 'Partner';
+  const currentWhatsapp = profile?.whatsapp_number ?? '';
 
   const [displayName, setDisplayName] = useState(currentDisplayName);
-  const [savingName, setSavingName] = useState(false);
+  const [whatsappInput, setWhatsappInput] = useState(currentWhatsapp);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [removingPartner, setRemovingPartner] = useState(false);
   const [regeneratingCode, setRegeneratingCode] = useState(false);
@@ -57,6 +87,10 @@ export function SettingsPage() {
     setDisplayName(currentDisplayName);
   }, [currentDisplayName]);
 
+  useEffect(() => {
+    setWhatsappInput(currentWhatsapp);
+  }, [currentWhatsapp]);
+
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
     if (!displayName.trim()) {
@@ -64,15 +98,26 @@ export function SettingsPage() {
       return;
     }
 
-    setSavingName(true);
-    const { error } = await updateProfileName(displayName);
-    setSavingName(false);
+    const { value: normalizedWa, error: waError } =
+      normalizeWhatsappNumber(whatsappInput);
+    if (waError) {
+      showToast(waError, 'error');
+      return;
+    }
+
+    setSavingProfile(true);
+    const { error } = await updateProfile({
+      displayName: displayName.trim(),
+      whatsappNumber: normalizedWa,
+    });
+    setSavingProfile(false);
 
     if (error) {
       showToast(error, 'error');
       return;
     }
-    showToast('Display name updated');
+    setWhatsappInput(normalizedWa ?? '');
+    showToast('Profil & pengingat WhatsApp berhasil disimpan ♡');
   };
 
   const handleCopyInvite = async () => {
@@ -155,7 +200,7 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <form onSubmit={handleSaveProfile} className="space-y-3">
+        <form onSubmit={handleSaveProfile} className="space-y-4">
           <div>
             <label
               htmlFor="display-name"
@@ -163,34 +208,62 @@ export function SettingsPage() {
             >
               Display Name
             </label>
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                id="display-name"
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                disabled={savingName}
-                className="flex-1 px-3.5 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
-              />
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={
-                  savingName ||
-                  displayName.trim() === '' ||
-                  displayName.trim() === currentDisplayName
-                }
-              >
-                {savingName ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  'Update Name'
-                )}
-              </Button>
-            </div>
+            <input
+              id="display-name"
+              type="text"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              disabled={savingProfile}
+              className="w-full px-3.5 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="whatsapp-number"
+              className="flex items-center gap-1.5 text-xs font-medium text-ink-muted mb-1.5"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-sage" />
+              <span>Nomor WhatsApp (untuk Pengingat H-1)</span>
+            </label>
+            <input
+              id="whatsapp-number"
+              type="tel"
+              inputMode="tel"
+              value={whatsappInput}
+              onChange={(e) => setWhatsappInput(e.target.value)}
+              placeholder="Contoh: 6281234567890"
+              disabled={savingProfile}
+              className="w-full px-3.5 py-2 text-sm rounded-xl bg-cream border border-border-soft text-ink placeholder:text-ink-subtle focus:outline-none focus:border-blush transition-colors disabled:opacity-60"
+            />
+            <p className="text-[11px] text-ink-subtle mt-1.5 leading-relaxed">
+              Pengingat tugas H-1 akan dikirim otomatis pukul 08:00 WIB ke nomor
+              ini. Awalan <code className="font-mono text-mauve">08...</code>{' '}
+              otomatis diubah menjadi{' '}
+              <code className="font-mono text-mauve">628...</code> saat disimpan.
+            </p>
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={
+                savingProfile ||
+                displayName.trim() === '' ||
+                (displayName.trim() === currentDisplayName &&
+                  whatsappInput.trim() === currentWhatsapp)
+              }
+            >
+              {savingProfile ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Menyimpan...
+                </>
+              ) : (
+                'Save Profile'
+              )}
+            </Button>
           </div>
         </form>
       </Card>
