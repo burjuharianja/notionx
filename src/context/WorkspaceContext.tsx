@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
-import { getTodayISO } from '../utils/date';
+import { addDaysToISO, formatShortDate, getTodayISO } from '../utils/date';
 import type {
   ActivityItem,
   BucketCategory,
@@ -18,8 +18,10 @@ import type {
   HabitLog,
   Note,
   Profile,
+  SubtaskItem,
   Task,
   TaskPriority,
+  TaskRepeatRule,
   TaskStatus,
   ToastItem,
   Workspace,
@@ -31,6 +33,9 @@ export interface TaskInput {
   status: TaskStatus;
   priority: TaskPriority;
   due_date: string | null;
+  due_time: string | null;
+  subtasks: SubtaskItem[];
+  repeat_rule: TaskRepeatRule;
   assigned_to: string | null;
 }
 
@@ -96,6 +101,18 @@ function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
     return list.map((x) => (x.id === item.id ? item : x));
   }
   return [item, ...list];
+}
+
+function normalizeTask(raw: Task): Task {
+  return {
+    ...raw,
+    due_time: raw.due_time ?? null,
+    subtasks: Array.isArray(raw.subtasks) ? raw.subtasks : [],
+    repeat_rule:
+      raw.repeat_rule === 'daily' || raw.repeat_rule === 'weekly'
+        ? raw.repeat_rule
+        : 'none',
+  };
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -219,7 +236,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        setTasks((tasksRes.data ?? []) as Task[]);
+        setTasks(((tasksRes.data ?? []) as Task[]).map(normalizeTask));
         setNotes((notesRes.data ?? []) as Note[]);
         setBucketList((bucketRes.data ?? []) as BucketListItem[]);
         if (!habitsRes.error) {
@@ -280,7 +297,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               setTasks((prev) => prev.filter((t) => t.id !== oldId));
             }
           } else if (payload.new) {
-            setTasks((prev) => upsertById(prev, payload.new as Task));
+            setTasks((prev) =>
+              upsertById(prev, normalizeTask(payload.new as Task))
+            );
           }
         }
       )
@@ -480,6 +499,52 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [tasks, notes, bucketList]);
 
   // ---------------- TASK CRUD ----------------
+  const spawnNextRecurringTask = useCallback(
+    async (completedTask: Task) => {
+      if (!supabase || !workspace?.id || !user?.id) return;
+      if (
+        completedTask.repeat_rule !== 'daily' &&
+        completedTask.repeat_rule !== 'weekly'
+      ) {
+        return;
+      }
+
+      const baseDate = completedTask.due_date || getTodayISO();
+      const offsetDays = completedTask.repeat_rule === 'daily' ? 1 : 7;
+      const nextDueDate = addDaysToISO(baseDate, offsetDays);
+      const resetSubtasks: SubtaskItem[] = completedTask.subtasks.map((s) => ({
+        ...s,
+        is_completed: false,
+      }));
+
+      const { data, error } = await supabase
+        .from('tasks')
+        .insert({
+          workspace_id: workspace.id,
+          title: completedTask.title,
+          description: completedTask.description,
+          status: 'todo',
+          priority: completedTask.priority,
+          due_date: nextDueDate,
+          due_time: completedTask.due_time || null,
+          subtasks: resetSubtasks,
+          repeat_rule: completedTask.repeat_rule,
+          assigned_to: completedTask.assigned_to || null,
+          created_by: user.id,
+        })
+        .select('*')
+        .single();
+
+      if (!error && data) {
+        setTasks((prev) => upsertById(prev, normalizeTask(data as Task)));
+        showToast(
+          `Jadwal berikutnya otomatis dibuat (${formatShortDate(nextDueDate)}) ♡`
+        );
+      }
+    },
+    [workspace?.id, user?.id, showToast]
+  );
+
   const addTask = useCallback(
     async (input: TaskInput): Promise<boolean> => {
       if (!supabase || !workspace?.id || !user?.id) {
@@ -496,6 +561,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           status: input.status,
           priority: input.priority,
           due_date: input.due_date || null,
+          due_time: input.due_time || null,
+          subtasks: input.subtasks ?? [],
+          repeat_rule: input.repeat_rule ?? 'none',
           assigned_to: input.assigned_to || null,
           created_by: user.id,
         })
@@ -507,7 +575,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return false;
       }
 
-      setTasks((prev) => upsertById(prev, data as Task));
+      setTasks((prev) => upsertById(prev, normalizeTask(data as Task)));
       showToast('Task added to Little Space');
       return true;
     },
@@ -518,6 +586,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     async (id: string, input: Partial<TaskInput>): Promise<boolean> => {
       if (!supabase || !workspace?.id) return false;
 
+      const previous = tasks.find((t) => t.id === id);
+
       const patch: Record<string, unknown> = {};
       if (input.title !== undefined) patch.title = input.title.trim();
       if (input.description !== undefined)
@@ -525,6 +595,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (input.status !== undefined) patch.status = input.status;
       if (input.priority !== undefined) patch.priority = input.priority;
       if (input.due_date !== undefined) patch.due_date = input.due_date || null;
+      if (input.due_time !== undefined) patch.due_time = input.due_time || null;
+      if (input.subtasks !== undefined) patch.subtasks = input.subtasks;
+      if (input.repeat_rule !== undefined)
+        patch.repeat_rule = input.repeat_rule;
       if (input.assigned_to !== undefined)
         patch.assigned_to = input.assigned_to || null;
 
@@ -541,11 +615,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return false;
       }
 
-      setTasks((prev) => upsertById(prev, data as Task));
+      const updatedTask = normalizeTask(data as Task);
+      setTasks((prev) => upsertById(prev, updatedTask));
       showToast('Task updated');
+
+      if (
+        previous &&
+        previous.status !== 'done' &&
+        updatedTask.status === 'done' &&
+        updatedTask.repeat_rule !== 'none'
+      ) {
+        void spawnNextRecurringTask(updatedTask);
+      }
+
       return true;
     },
-    [workspace?.id, showToast]
+    [tasks, workspace?.id, showToast, spawnNextRecurringTask]
   );
 
   const toggleTaskDone = useCallback(
@@ -574,13 +659,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return false;
       }
 
-      setTasks((prev) => upsertById(prev, data as Task));
+      const savedTask = normalizeTask(data as Task);
+      setTasks((prev) => upsertById(prev, savedTask));
+
       if (nextStatus === 'done') {
-        showToast('Task completed ♡');
+        if (savedTask.repeat_rule !== 'none') {
+          await spawnNextRecurringTask(savedTask);
+        } else {
+          showToast('Task completed ♡');
+        }
       }
       return true;
     },
-    [tasks, workspace?.id, showToast]
+    [tasks, workspace?.id, showToast, spawnNextRecurringTask]
   );
 
   const deleteTask = useCallback(

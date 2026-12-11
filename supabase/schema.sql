@@ -52,6 +52,9 @@ create table if not exists public.tasks (
   status text not null default 'todo' check (status in ('todo', 'in_progress', 'done')),
   priority text not null default 'medium' check (priority in ('low', 'medium', 'high')),
   due_date date,
+  due_time text,
+  subtasks jsonb not null default '[]'::jsonb,
+  repeat_rule text not null default 'none' check (repeat_rule in ('none', 'daily', 'weekly')),
   assigned_to uuid references public.profiles(id) on delete set null,
   created_by uuid not null references public.profiles(id) on delete cascade,
   reminder_sent_at timestamptz,
@@ -747,3 +750,13 @@ begin
   end if;
 end;
 $$;
+
+-- -----------------------------------------------------------------------------
+-- 11. TASK DUE TIME, SUBTASKS CHECKLIST & REPEAT RULE
+-- Safe to run standalone in Supabase SQL Editor on top of existing schema.
+-- -----------------------------------------------------------------------------
+
+alter table public.tasks
+  add column if not exists due_time text,
+  add column if not exists subtasks jsonb not null default '[]'::jsonb,
+  add column if not exists repeat_rule text not null default 'none';

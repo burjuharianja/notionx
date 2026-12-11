@@ -9,6 +9,7 @@ import {
   StickyNote,
   Sparkles,
   Activity,
+  Repeat,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Card } from '../components/ui/Card';
@@ -22,9 +23,12 @@ import { MilestonesCard } from '../components/dashboard/MilestonesCard';
 import { DailyLoveNoteCard } from '../components/dashboard/DailyLoveNoteCard';
 import { CoupleHabitsCard } from '../components/dashboard/CoupleHabitsCard';
 import {
+  compareTasksChronologically,
   formatRelativeTime,
-  formatShortDate,
+  formatTaskDueLabel,
+  getTaskDueSoonLabel,
   getTodayISO,
+  isTaskOverdue,
 } from '../utils/date';
 import type { TaskPriority } from '../types';
 
@@ -66,10 +70,12 @@ export function DashboardPage() {
 
   const todayISO = getTodayISO();
 
-  const todaysTasks = tasks.filter((t) => t.due_date === todayISO);
+  const todaysTasks = tasks
+    .filter((t) => t.due_date === todayISO)
+    .sort(compareTasksChronologically);
   const upcomingDeadlines = tasks
     .filter((t) => t.status !== 'done' && t.due_date && t.due_date > todayISO)
-    .sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? ''))
+    .sort(compareTasksChronologically)
     .slice(0, 4);
 
   const completedCount = tasks.filter((t) => t.status === 'done').length;
@@ -319,6 +325,21 @@ export function DashboardPage() {
                     {todaysTasks.map((task) => {
                       const assignee = getProfileById(task.assigned_to);
                       const isDone = task.status === 'done';
+                      const overdue = isTaskOverdue(
+                        task.due_date,
+                        task.due_time,
+                        isDone
+                      );
+                      const dueSoon = getTaskDueSoonLabel(
+                        task.due_date,
+                        task.due_time,
+                        isDone
+                      );
+                      const subtaskTotal = task.subtasks.length;
+                      const subtaskDone = task.subtasks.filter(
+                        (s) => s.is_completed
+                      ).length;
+
                       return (
                         <li
                           key={task.id}
@@ -344,20 +365,50 @@ export function DashboardPage() {
                           </button>
 
                           <div className="flex-1 min-w-0">
-                            <p
-                              className={`text-sm font-medium leading-snug ${
-                                isDone
-                                  ? 'line-through text-ink-subtle'
-                                  : 'text-ink'
-                              }`}
-                            >
-                              {task.title}
-                            </p>
-                            {task.description && (
-                              <p className="text-xs text-ink-muted mt-0.5 line-clamp-1">
-                                {task.description}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p
+                                className={`text-sm font-medium leading-snug ${
+                                  isDone
+                                    ? 'line-through text-ink-subtle'
+                                    : 'text-ink'
+                                }`}
+                              >
+                                {task.title}
                               </p>
-                            )}
+                              {overdue && <Badge tone="danger">Terlewat</Badge>}
+                              {dueSoon && <Badge tone="amber">{dueSoon}</Badge>}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] text-ink-subtle">
+                              {task.due_time && (
+                                <span
+                                  className={
+                                    overdue
+                                      ? 'text-danger font-medium'
+                                      : 'text-mauve font-medium'
+                                  }
+                                >
+                                  {task.due_time}
+                                </span>
+                              )}
+                              {subtaskTotal > 0 && (
+                                <span className="px-1.5 py-0.2 rounded-full bg-cream border border-border-soft text-[10px] font-medium text-mauve">
+                                  ✓ {subtaskDone}/{subtaskTotal}
+                                </span>
+                              )}
+                              {task.repeat_rule !== 'none' && (
+                                <span
+                                  title={`Berulang ${task.repeat_rule === 'daily' ? 'harian' : 'mingguan'}`}
+                                  className="inline-flex items-center gap-0.5 text-lavender"
+                                >
+                                  <Repeat className="w-3 h-3" />
+                                </span>
+                              )}
+                              {task.description && (
+                                <span className="line-clamp-1 text-ink-muted">
+                                  {task.description}
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
@@ -462,6 +513,10 @@ export function DashboardPage() {
                   <ul className="space-y-2.5">
                     {upcomingDeadlines.map((task) => {
                       const assignee = getProfileById(task.assigned_to);
+                      const subtaskTotal = task.subtasks.length;
+                      const subtaskDone = task.subtasks.filter(
+                        (s) => s.is_completed
+                      ).length;
                       return (
                         <li
                           key={task.id}
@@ -471,12 +526,28 @@ export function DashboardPage() {
                             <p className="text-sm font-medium text-ink leading-snug line-clamp-1">
                               {task.title}
                             </p>
-                            <div className="flex items-center gap-2 mt-1 text-xs text-ink-muted">
-                              <span>{formatShortDate(task.due_date)}</span>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-ink-muted">
+                              <span>
+                                {formatTaskDueLabel(
+                                  task.due_date,
+                                  task.due_time
+                                )}
+                              </span>
                               <span>•</span>
                               <span className="capitalize">
                                 {task.priority}
                               </span>
+                              {subtaskTotal > 0 && (
+                                <span className="text-[10px] font-medium text-mauve">
+                                  • ✓ {subtaskDone}/{subtaskTotal}
+                                </span>
+                              )}
+                              {task.repeat_rule !== 'none' && (
+                                <Repeat
+                                  className="w-3 h-3 text-lavender"
+                                  aria-label="Tugas berulang"
+                                />
+                              )}
                             </div>
                           </div>
                           {assignee && (

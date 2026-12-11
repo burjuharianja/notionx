@@ -6,6 +6,7 @@ interface ReminderTaskRow {
   title: string;
   priority: 'low' | 'medium' | 'high';
   due_date: string;
+  due_time: string | null;
   created_by: string;
 }
 
@@ -68,6 +69,10 @@ function buildReminderMessage(
 ): string {
   const priorityLabel = PRIORITY_LABELS[task.priority] ?? task.priority;
   const formattedDue = formatDateID(task.due_date);
+  const dueTime = task.due_time?.trim();
+  const deadlineText = dueTime
+    ? `Besok, ${formattedDue} pukul ${dueTime} WIB`
+    : `Besok, ${formattedDue}`;
 
   return [
     `Hai ${displayName} ♡`,
@@ -77,7 +82,7 @@ function buildReminderMessage(
     ``,
     `📌 *Tugas:* ${task.title}`,
     `🏷️ *Prioritas:* ${priorityLabel}`,
-    `📅 *Deadline:* ${formattedDue}`,
+    `📅 *Deadline:* ${deadlineText}`,
     ``,
     `Semangat menyelesaikannya pelan-pelan ya! 🌷`,
   ].join('\n');
@@ -129,7 +134,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // 4. Query all unfinished tasks due tomorrow (WIB) that haven't been reminded yet
   const { data: tasksData, error: tasksError } = await supabaseAdmin
     .from('tasks')
-    .select('id, title, priority, due_date, created_by')
+    .select('id, title, priority, due_date, due_time, created_by')
     .eq('due_date', tomorrowWIB)
     .neq('status', 'done')
     .is('reminder_sent_at', null);

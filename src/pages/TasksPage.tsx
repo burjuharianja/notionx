@@ -9,6 +9,8 @@ import {
   Pencil,
   Trash2,
   CheckSquare,
+  Repeat,
+  ListChecks,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Card } from '../components/ui/Card';
@@ -19,10 +21,17 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { DataErrorBanner, PageLoadingState } from '../components/ui/LoadingState';
 import { TaskFormModal } from '../components/tasks/TaskFormModal';
-import { formatShortDate, isOverdue } from '../utils/date';
-import type { Task, TaskPriority, TaskStatus } from '../types';
+import {
+  compareTasksChronologically,
+  formatTaskDueLabel,
+  getTaskDueSoonLabel,
+  getTodayISO,
+  isTaskOverdue,
+} from '../utils/date';
+import type { Task, TaskPriority, TaskRepeatRule, TaskStatus } from '../types';
 
 type ViewMode = 'list' | 'kanban';
+type QuickFilter = 'all' | 'today' | 'overdue' | 'mine';
 
 const STATUS_COLUMNS: {
   id: TaskStatus;
@@ -72,10 +81,17 @@ const statusTone: Record<TaskStatus, 'blush' | 'lavender' | 'sage'> = {
   done: 'sage',
 };
 
+const repeatLabel: Record<TaskRepeatRule, string> = {
+  none: '',
+  daily: 'Harian',
+  weekly: 'Mingguan',
+};
+
 export function TasksPage() {
   const {
     tasks,
     profiles,
+    currentUser,
     loadingData,
     dataError,
     refreshData,
@@ -86,6 +102,7 @@ export function TasksPage() {
   } = useWorkspace();
 
   const [viewMode, setViewMode] = useState<ViewMode>('list');
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all');
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all');
@@ -96,26 +113,67 @@ export function TasksPage() {
   const [defaultStatus, setDefaultStatus] = useState<TaskStatus>('todo');
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
 
+  const todayISO = getTodayISO();
+
+  const quickCounts = useMemo(() => {
+    const today = tasks.filter((t) => t.due_date === todayISO).length;
+    const overdue = tasks.filter((t) =>
+      isTaskOverdue(t.due_date, t.due_time, t.status === 'done')
+    ).length;
+    const mine = currentUser
+      ? tasks.filter((t) => t.assigned_to === currentUser.id).length
+      : 0;
+    return { all: tasks.length, today, overdue, mine };
+  }, [tasks, todayISO, currentUser]);
+
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return tasks.filter((task) => {
-      if (statusFilter !== 'all' && task.status !== statusFilter) return false;
-      if (priorityFilter !== 'all' && task.priority !== priorityFilter) return false;
-      if (assigneeFilter === 'unassigned') {
-        if (task.assigned_to !== null) return false;
-      } else if (assigneeFilter !== 'all' && task.assigned_to !== assigneeFilter) {
-        return false;
-      }
-      if (
-        q &&
-        !task.title.toLowerCase().includes(q) &&
-        !task.description.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [tasks, searchQuery, statusFilter, priorityFilter, assigneeFilter]);
+    return tasks
+      .filter((task) => {
+        if (quickFilter === 'today' && task.due_date !== todayISO) return false;
+        if (
+          quickFilter === 'overdue' &&
+          !isTaskOverdue(task.due_date, task.due_time, task.status === 'done')
+        ) {
+          return false;
+        }
+        if (
+          quickFilter === 'mine' &&
+          (!currentUser || task.assigned_to !== currentUser.id)
+        ) {
+          return false;
+        }
+        if (statusFilter !== 'all' && task.status !== statusFilter) return false;
+        if (priorityFilter !== 'all' && task.priority !== priorityFilter)
+          return false;
+        if (assigneeFilter === 'unassigned') {
+          if (task.assigned_to !== null) return false;
+        } else if (
+          assigneeFilter !== 'all' &&
+          task.assigned_to !== assigneeFilter
+        ) {
+          return false;
+        }
+        if (
+          q &&
+          !task.title.toLowerCase().includes(q) &&
+          !task.description.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort(compareTasksChronologically);
+  }, [
+    tasks,
+    quickFilter,
+    todayISO,
+    currentUser,
+    searchQuery,
+    statusFilter,
+    priorityFilter,
+    assigneeFilter,
+  ]);
 
   const openCreateModal = (status: TaskStatus = 'todo') => {
     setEditingTask(null);
@@ -129,20 +187,29 @@ export function TasksPage() {
   };
 
   const hasFilters =
+    quickFilter !== 'all' ||
     searchQuery.trim() !== '' ||
     statusFilter !== 'all' ||
     priorityFilter !== 'all' ||
     assigneeFilter !== 'all';
 
   const resetFilters = () => {
+    setQuickFilter('all');
     setSearchQuery('');
     setStatusFilter('all');
     setPriorityFilter('all');
     setAssigneeFilter('all');
   };
 
+  const quickFilterPills: { id: QuickFilter; label: string; count: number }[] = [
+    { id: 'all', label: 'Semua', count: quickCounts.all },
+    { id: 'today', label: 'Hari Ini', count: quickCounts.today },
+    { id: 'overdue', label: 'Terlewat', count: quickCounts.overdue },
+    { id: 'mine', label: 'Tugas Saya', count: quickCounts.mine },
+  ];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -162,7 +229,7 @@ export function TasksPage() {
               onClick={() => setViewMode('list')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                 viewMode === 'list'
-                  ? 'bg-blush-soft text-blush'
+                  ? 'bg-blush-soft text-mauve'
                   : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -174,7 +241,7 @@ export function TasksPage() {
               onClick={() => setViewMode('kanban')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                 viewMode === 'kanban'
-                  ? 'bg-blush-soft text-blush'
+                  ? 'bg-blush-soft text-mauve'
                   : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -193,6 +260,41 @@ export function TasksPage() {
       {dataError && (
         <DataErrorBanner message={dataError} onRetry={() => void refreshData()} />
       )}
+
+      {/* Quick-Filter Pills Bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        {quickFilterPills.map((pill) => {
+          const active = quickFilter === pill.id;
+          const isOverduePill = pill.id === 'overdue' && pill.count > 0;
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setQuickFilter(pill.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer ${
+                active
+                  ? 'bg-mauve text-white border-mauve shadow-xs'
+                  : isOverduePill
+                    ? 'bg-danger-soft text-danger border-danger/20 hover:border-danger/40'
+                    : 'bg-surface text-ink-muted border-border-soft hover:text-mauve hover:border-blush-border'
+              }`}
+            >
+              <span>{pill.label}</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold ${
+                  active
+                    ? 'bg-white/20 text-white'
+                    : isOverduePill
+                      ? 'bg-danger/15 text-danger'
+                      : 'bg-cream text-ink-subtle'
+                }`}
+              >
+                {pill.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Search & Filters */}
       <Card padding="sm">
@@ -270,7 +372,7 @@ export function TasksPage() {
           title={hasFilters ? 'No matching tasks' : 'No shared tasks yet'}
           description={
             hasFilters
-              ? 'Try adjusting your search or filter selections.'
+              ? 'Try adjusting your quick filter, search, or dropdown selections.'
               : 'Create your first shared task to start organizing together.'
           }
           action={
@@ -293,7 +395,14 @@ export function TasksPage() {
             const assignee = getProfileById(task.assigned_to);
             const creator = getProfileById(task.created_by);
             const isDone = task.status === 'done';
-            const overdue = !isDone && isOverdue(task.due_date);
+            const overdue = isTaskOverdue(task.due_date, task.due_time, isDone);
+            const dueSoon = getTaskDueSoonLabel(
+              task.due_date,
+              task.due_time,
+              isDone
+            );
+            const subtaskTotal = task.subtasks.length;
+            const subtaskDone = task.subtasks.filter((s) => s.is_completed).length;
 
             return (
               <Card key={task.id} padding="sm" hoverable>
@@ -312,7 +421,7 @@ export function TasksPage() {
                   </button>
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <h3
                         className={`text-sm font-medium ${
                           isDone ? 'line-through text-ink-subtle' : 'text-ink'
@@ -326,6 +435,8 @@ export function TasksPage() {
                       <Badge tone={priorityTone[task.priority]}>
                         {task.priority}
                       </Badge>
+                      {overdue && <Badge tone="danger">Terlewat</Badge>}
+                      {dueSoon && <Badge tone="amber">{dueSoon}</Badge>}
                     </div>
 
                     {task.description && (
@@ -334,15 +445,32 @@ export function TasksPage() {
                       </p>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2.5 text-xs text-ink-subtle">
+                    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 mt-2.5 text-xs text-ink-subtle">
                       <span
                         className={`inline-flex items-center gap-1 ${
                           overdue ? 'text-danger font-medium' : ''
                         }`}
                       >
                         <Calendar className="w-3.5 h-3.5" />
-                        {formatShortDate(task.due_date)}
+                        {formatTaskDueLabel(task.due_date, task.due_time)}
                       </span>
+
+                      {subtaskTotal > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cream border border-border-soft text-[11px] font-medium text-mauve">
+                          <ListChecks className="w-3 h-3 text-blush" />✓{' '}
+                          {subtaskDone}/{subtaskTotal}
+                        </span>
+                      )}
+
+                      {task.repeat_rule !== 'none' && (
+                        <span
+                          title={`Berulang ${repeatLabel[task.repeat_rule]}`}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-lavender-soft border border-lavender-border text-[11px] font-medium text-lavender"
+                        >
+                          <Repeat className="w-3 h-3" />
+                          {repeatLabel[task.repeat_rule]}
+                        </span>
+                      )}
 
                       {assignee ? (
                         <span className="inline-flex items-center gap-1.5 text-ink-muted">
@@ -427,6 +555,21 @@ export function TasksPage() {
                     {colTasks.map((task) => {
                       const assignee = getProfileById(task.assigned_to);
                       const isDone = task.status === 'done';
+                      const overdue = isTaskOverdue(
+                        task.due_date,
+                        task.due_time,
+                        isDone
+                      );
+                      const dueSoon = getTaskDueSoonLabel(
+                        task.due_date,
+                        task.due_time,
+                        isDone
+                      );
+                      const subtaskTotal = task.subtasks.length;
+                      const subtaskDone = task.subtasks.filter(
+                        (s) => s.is_completed
+                      ).length;
+
                       return (
                         <Card key={task.id} padding="sm" hoverable>
                           <div className="flex items-start justify-between gap-2">
@@ -465,13 +608,47 @@ export function TasksPage() {
                             </p>
                           )}
 
+                          {/* Time status, checklist & repeat indicators */}
+                          {(overdue ||
+                            dueSoon ||
+                            subtaskTotal > 0 ||
+                            task.repeat_rule !== 'none') && (
+                            <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                              {overdue && <Badge tone="danger">Terlewat</Badge>}
+                              {dueSoon && <Badge tone="amber">{dueSoon}</Badge>}
+                              {subtaskTotal > 0 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cream border border-border-soft text-[10px] font-medium text-mauve">
+                                  ✓ {subtaskDone}/{subtaskTotal}
+                                </span>
+                              )}
+                              {task.repeat_rule !== 'none' && (
+                                <span
+                                  title={`Berulang ${repeatLabel[task.repeat_rule]}`}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-lavender-soft border border-lavender-border text-[10px] font-medium text-lavender"
+                                >
+                                  <Repeat className="w-2.5 h-2.5" />
+                                  {repeatLabel[task.repeat_rule]}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
                           <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-border-soft/70">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
                               <Badge tone={priorityTone[task.priority]}>
                                 {task.priority}
                               </Badge>
-                              <span className="text-[11px] text-ink-subtle">
-                                {formatShortDate(task.due_date)}
+                              <span
+                                className={`text-[11px] truncate ${
+                                  overdue
+                                    ? 'text-danger font-medium'
+                                    : 'text-ink-subtle'
+                                }`}
+                              >
+                                {formatTaskDueLabel(
+                                  task.due_date,
+                                  task.due_time
+                                )}
                               </span>
                             </div>
 

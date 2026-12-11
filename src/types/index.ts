@@ -25,6 +25,13 @@ export interface Workspace {
 
 export type TaskStatus = 'todo' | 'in_progress' | 'done';
 export type TaskPriority = 'low' | 'medium' | 'high';
+export type TaskRepeatRule = 'none' | 'daily' | 'weekly';
+
+export interface SubtaskItem {
+  id: string;
+  title: string;
+  is_completed: boolean;
+}
 
 export interface Task {
   id: string;
@@ -34,6 +41,9 @@ export interface Task {
   status: TaskStatus;
   priority: TaskPriority;
   due_date: string | null; // YYYY-MM-DD
+  due_time: string | null; // HH:mm
+  subtasks: SubtaskItem[];
+  repeat_rule: TaskRepeatRule;
   assigned_to: string | null; // Profile id or null (unassigned)
   created_by: string; // Profile id
   reminder_sent_at?: string | null;
